@@ -1,0 +1,4 @@
+config BR2_PACKAGE_UBOOT_RK3566
+    bool "uboot files for Rockchip RK3566"
+    help
+        uboot files for Rockchip RK3566
