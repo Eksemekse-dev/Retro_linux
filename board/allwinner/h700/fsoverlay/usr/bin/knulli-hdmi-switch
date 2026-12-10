@@ -1,0 +1,32 @@
+#!/bin/sh
+
+# We only want to run the script if the board has hdmi capability
+if ! knulli-board-capability "hdmi"; then
+    exit 1
+fi
+
+check_ingame() {
+    HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:1234/runningGame")
+    test $? != 0                 && return 0
+    test "${HTTP_STATUS}" != 201 && return 0 # in game
+    return 1  # 201 when not in game
+}
+
+if check_ingame; then
+    exit 0 # We don't want emulation station restarting while a emulator is running
+fi
+
+curl -s --connect-timeout 2 "http://localhost:1234/quit" > /dev/null # Restarts ES gracefully so we can switch resolution/video output
+
+fb-flush # Gets rid of artifacts sometimes present when stopping ES before it starts again.
+
+i=0
+while pidof emulationstation >/dev/null 2>&1; do
+    sleep 0.5
+    i=$((i + 1))
+    [ "$i" -ge 10 ] && break
+done
+
+knulli-audio set auto
+
+exit 0
