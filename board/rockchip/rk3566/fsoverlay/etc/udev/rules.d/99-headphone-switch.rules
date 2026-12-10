@@ -1,0 +1,1 @@
+SUBSYSTEM=="extcon", ACTION=="change", RUN+="/usr/bin/headphone-switch %S%p"
