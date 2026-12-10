@@ -1,0 +1,5 @@
+config BR2_PACKAGE_KERNEL_POWKIDDY_X55
+    bool "kernel-powkiddy-x55"
+    select BR2_PACKAGE_EXTRA_FIRMWARES
+    help
+      BSP kernel for the Powkiddy X55

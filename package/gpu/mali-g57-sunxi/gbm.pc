@@ -1,0 +1,12 @@
+prefix=/usr
+exec_prefix=${prefix}
+libdir=${exec_prefix}/lib
+includedir=${prefix}/include
+
+Name: gbm
+Description: Generic Buffer Management
+Version: 21.1.1
+Requires.private: libdrm
+Libs: -L${libdir} -lgbm
+Cflags: -I${includedir}
+

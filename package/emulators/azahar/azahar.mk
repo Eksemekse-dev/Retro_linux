@@ -1,0 +1,67 @@
+################################################################################
+#
+# azahar
+#
+################################################################################
+
+AZAHAR_VERSION = c8d39853c1ebacc5657e51d601713a09404ca8a7
+AZAHAR_SITE = https://github.com/johndoe6345789/azahar_libretro.git
+AZAHAR_SITE_METHOD = git
+AZAHAR_GIT_SUBMODULES = YES
+AZAHAR_LICENSE = GPLv2
+AZAHAR_SUPPORTS_IN_SOURCE_BUILD = NO
+
+AZAHAR_DEPENDENCIES += host-cmake boost fdk-aac ffmpeg fmt openal sdl2
+
+AZAHAR_CONF_OPTS += -DCMAKE_BUILD_TYPE=Release
+AZAHAR_CONF_OPTS += -DBUILD_SHARED_LIBS=OFF
+AZAHAR_CONF_OPTS += -DENABLE_TESTS=OFF
+AZAHAR_CONF_OPTS += -DENABLE_ROOM=OFF
+AZAHAR_CONF_OPTS += -DCITRA_WARNINGS_AS_ERRORS=OFF
+AZAHAR_CONF_OPTS += -DENABLE_WEB_SERVICE=OFF
+AZAHAR_CONF_OPTS += -DUSE_DISCORD_PRESENCE=OFF
+AZAHAR_CONF_OPTS += -DENABLE_SOFTWARE_RENDERER=ON
+AZAHAR_CONF_OPTS += -DENABLE_OPENAL=ON
+AZAHAR_CONF_OPTS += -DUSE_SYSTEM_OPENAL=ON
+AZAHAR_CONF_OPTS += -DUSE_SYSTEM_BOOST=OFF
+AZAHAR_CONF_OPTS += -DENABLE_SDL2=ON
+AZAHAR_CONF_OPTS += -DUSE_SYSTEM_SDL2=ON    # important to avoid HIDAPI
+AZAHAR_CONF_OPTS += -DENABLE_LTO=OFF
+AZAHAR_CONF_OPTS += -DENABLE_QT=OFF
+AZAHAR_CONF_OPTS += -DENABLE_SDL2_FRONTEND=ON
+
+ifeq ($(BR2_X86_CPU_HAS_SSE42),y)
+    AZAHAR_CONF_OPTS += -DENABLE_SSE42=ON
+else
+    AZAHAR_CONF_OPTS += -DENABLE_SSE42=OFF
+endif
+
+#ifeq ($(BR2_PACKAGE_BATOCERA_VULKAN)$(BR2_PACKAGE_KNULLI_MALI_G57_VULKAN),y)
+    AZAHAR_CONF_OPTS += -DENABLE_VULKAN=ON
+#    AZAHAR_DEPENDENCIES += vulkan-headers vulkan-loader
+#else
+#    AZAHAR_CONF_OPTS += -DENABLE_VULKAN=OFF
+#endif
+
+AZAHAR_CONF_ENV += LDFLAGS=-lpthread
+
+# Override cmake to use the host-cmake version
+AZAHAR_CONF_ENV += PATH=$(HOST_DIR)/bin:$(AZAHAR_CONF_ENV_PATH)
+
+define AZAHAR_INSTALL_TARGET_CMDS
+    mkdir -p $(TARGET_DIR)/usr/bin
+	$(INSTALL) -D $(@D)/buildroot-build/bin/Release/azahar \
+		$(TARGET_DIR)/usr/bin/
+endef
+
+define AZAHAR_EVMAPY
+	mkdir -p $(TARGET_DIR)/usr/share/evmapy
+	cp -prn $(BR2_EXTERNAL_KNULLI_PATH)/package/emulators/azahar/3ds.azahar.keys \
+		$(TARGET_DIR)/usr/share/evmapy
+endef
+
+AZAHAR_POST_INSTALL_TARGET_HOOKS = AZAHAR_EVMAPY
+
+$(eval $(cmake-package))
+$(eval $(host-cmake-package))
+

@@ -1,0 +1,5 @@
+config BR2_PACKAGE_KERNEL_RK3566_BSP
+    bool "kernel-rk3566-bsp"
+    select BR2_PACKAGE_EXTRA_FIRMWARES
+    help
+      BSP kernel RK3566 based devices
