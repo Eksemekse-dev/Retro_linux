@@ -77,7 +77,7 @@ def battery() -> str:
                 continue
             percent = Path(supply, "capacity").read_text().strip()
             status = Path(supply, "status").read_text().strip()
-            return f"{percent}%" + (" +" if status == "Charging" else "")
+            return f"{percent}% ⚡" if status == "Charging" else f"{percent}%"
         except OSError:
             continue
     return ""
@@ -94,6 +94,48 @@ def address() -> str:
         return ", ".join(line.split()[3].split("/")[0] for line in output.splitlines()) or "—"
     except (OSError, subprocess.SubprocessError):
         return "—"
+
+
+def network_status() -> str:
+    """Return a truthful USB-iPhone/Wi-Fi internet status for the top bar."""
+    iphone = False
+    try:
+        for entry in Path("/sys/class/net").iterdir():
+            if entry.name == "lo":
+                continue
+            driver = entry / "device" / "driver"
+            try:
+                if driver.resolve().name == "ipheth":
+                    iphone = True
+                    break
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+    try:
+        route = subprocess.run(
+            ["ip", "-4", "route", "get", "1.1.1.1"],
+            capture_output=True, text=True, timeout=2
+        )
+        has_route = route.returncode == 0 and "dev " in route.stdout
+    except (OSError, subprocess.SubprocessError):
+        has_route = False
+
+    online = False
+    if has_route:
+        import socket
+        try:
+            with socket.create_connection(("1.1.1.1", 53), timeout=1.0):
+                online = True
+        except OSError:
+            online = False
+
+    if iphone:
+        return "iPhone • Internet" if online else "iPhone • offline"
+    if online:
+        return "Wi-Fi • Internet"
+    return "Offline"
 
 
 def command(*args: str) -> None:
