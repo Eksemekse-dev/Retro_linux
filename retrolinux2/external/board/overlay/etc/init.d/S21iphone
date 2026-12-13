@@ -1,33 +1,61 @@
 #!/bin/sh
-# USB tethering for iPhone/iPad using the Linux ipheth driver.
-# This does not require an external Wi-Fi adapter.
+# iPhone USB Personal Hotspot support. Requires CONFIG_USB_IPHETH in the
+# exact H700 kernel used by the image; this script cannot supply a missing
+# kernel driver.
 LOG=/userdata/logs/iphone-usb.log
 
 start() {
     mkdir -p /userdata/logs /run
-    if command -v modprobe >/dev/null 2>&1; then
-        modprobe ipheth 2>/dev/null || true
-    fi
-    # The driver may be built into the vendor kernel; wait for its netdev.
-    for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        for net in /sys/class/net/*; do
-            [ -e "$net/device/driver" ] || continue
-            driver=$(basename "$(readlink -f "$net/device/driver")" 2>/dev/null)
-            [ "$driver" = ipheth ] || continue
-            iface=$(basename "$net")
-            echo "iPhone USB interface detected: $iface"
-            udhcpc -i "$iface" -t 12 -b -q -x hostname:retrolinux
-            return $?
+    {
+        echo "---- iPhone USB tether check: $(date) ----"
+        if command -v modprobe >/dev/null 2>&1; then
+            modprobe ipheth 2>&1 || true
+        fi
+
+        # Give USB enumeration time after boot. An iPhone should be unlocked,
+        # Personal Hotspot enabled, and the Trust prompt accepted.
+        n=0
+        while [ "$n" -lt 30 ]; do
+            found_apple=0
+            for usb in /sys/bus/usb/devices/*; do
+                [ -r "$usb/idVendor" ] || continue
+                vendor=$(cat "$usb/idVendor" 2>/dev/null)
+                [ "$vendor" = "05ac" ] && found_apple=1
+            done
+
+            for net in /sys/class/net/*; do
+                [ -e "$net/device/driver" ] || continue
+                driver=$(basename "$(readlink -f "$net/device/driver")" 2>/dev/null)
+                [ "$driver" = "ipheth" ] || continue
+                iface=$(basename "$net")
+                echo "Apple USB device detected; ipheth interface: $iface"
+                ip link set "$iface" up 2>&1 || true
+                if command -v udhcpc >/dev/null 2>&1; then
+                    udhcpc -i "$iface" -q -t 10 -T 3 -n -x hostname:retrolinux
+                    result=$?
+                    echo "DHCP result: $result"
+                    ip -4 route 2>&1
+                    return "$result"
+                fi
+                echo "ERROR: udhcpc is missing"
+                return 1
+            done
+
+            if [ "$found_apple" -eq 1 ]; then
+                echo "Apple USB device found, but no ipheth network interface."
+                echo "The H700 kernel must be rebuilt with CONFIG_USB_IPHETH=y."
+            fi
+            sleep 1
+            n=$((n + 1))
         done
-        sleep 1
-    done
-    echo "No iPhone USB tethering interface detected"
-    return 0
+        echo "No iPhone tether interface. Check cable, unlock iPhone, enable Personal Hotspot and accept Trust."
+        return 0
+    } >> "$LOG" 2>&1
 }
 
 case "$1" in
-    start) start > "$LOG" 2>&1 & ;;
-    restart) start > "$LOG" 2>&1 ;;
+    start) start & ;;
+    restart) start ;;
     stop) killall udhcpc 2>/dev/null || true ;;
 esac
 exit 0
