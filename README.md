@@ -30,3 +30,8 @@ Retro_linux will prefer conservative, hardware-aware performance settings. No de
 ## License
 
 KNULLI and its components retain their respective upstream licenses. Project-specific files will state their license when added.
+
+
+## Retro Linux 2.0 (independent Buildroot project)
+
+A separate lightweight firmware initiative for the RG35XX Plus is being developed under [retrolinux2/](retrolinux2/README.md). It uses Buildroot, a Python frontend, and SDL2 system libraries. The current contents are an architecture and source scaffold only; they are not a bootable image and do not replace the existing KNULLI build yet. See [the Retro Linux 2.0 architecture plan](docs/retrolinux2-architecture.md).
