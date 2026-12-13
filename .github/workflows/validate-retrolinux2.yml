@@ -1,0 +1,27 @@
+name: Validate Retro Linux 2.0 scaffold
+
+on:
+  push:
+    paths:
+      - "retrolinux2/**"
+      - "docs/retrolinux2-architecture.md"
+      - "scripts/validate-retrolinux2.sh"
+      - ".github/workflows/validate-retrolinux2.yml"
+  pull_request:
+    paths:
+      - "retrolinux2/**"
+      - "docs/retrolinux2-architecture.md"
+      - "scripts/validate-retrolinux2.sh"
+      - ".github/workflows/validate-retrolinux2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source scaffold
+        run: bash scripts/validate-retrolinux2.sh
