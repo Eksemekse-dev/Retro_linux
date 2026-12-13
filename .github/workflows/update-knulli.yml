@@ -1,0 +1,47 @@
+name: Update KNULLI source reference
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-knulli-source
+  cancel-in-progress: false
+
+jobs:
+  update-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Retro_linux
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Add or update KNULLI source submodule
+        run: |
+          mkdir -p upstream
+          if [ -e upstream/knulli-linux/.git ] || git config -f .gitmodules --get-regexp '^submodule\\..*\\.path$' | grep -q 'upstream/knulli-linux'; then
+            git submodule sync -- upstream/knulli-linux
+            git submodule update --init --remote --recursive upstream/knulli-linux
+          else
+            git submodule add -b knulli-main https://github.com/knulli-cfw/knulli-linux.git upstream/knulli-linux
+          fi
+
+      - name: Commit updated source reference
+        run: |
+          git add .gitmodules upstream/knulli-linux
+          if git diff --cached --quiet; then
+            echo "KNULLI source reference is already up to date."
+            exit 0
+          fi
+          git commit -m "chore: update KNULLI source reference"
+          git push
