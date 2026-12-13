@@ -72,3 +72,12 @@ This is source-configuration validation only. It does not compile, flash, or pro
 - [Buildroot compilation notes](https://wiki.batocera.org/compile_knulli.linux)
 
 This project does not currently publish a built or hardware-tested image.
+
+
+## GitHub Actions build and Release
+
+The repository includes a manually triggered workflow at `.github/workflows/build-and-release.yml`. Run it from the GitHub Actions tab using **Build RG35XX Plus image and publish Release**. It checks out the pinned KNULLI submodule, frees space on the hosted Ubuntu runner, runs the same `scripts/build-h700.sh` wrapper, and verifies that exactly the RG35XX Plus image is available before publishing.
+
+On success, the workflow creates a uniquely named GitHub Release and attaches the compressed `.img.gz` image and a `.sha256` checksum file. The Release is created only after the build and output checks succeed. The workflow also stores the image as a workflow artifact so it can be retrieved if the Release publishing step fails.
+
+GitHub-hosted runners have finite disk capacity and build time. The workflow checks available disk space before starting and may fail if the KNULLI build exceeds the runner's resources. In that case, use a larger GitHub Actions runner or a self-hosted Linux runner with Docker and sufficient disk space; the workflow does not claim that a build succeeded until the image is produced and verified.
