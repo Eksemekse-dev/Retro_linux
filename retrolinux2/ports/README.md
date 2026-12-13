@@ -1,6 +1,6 @@
 # Retro Linux 2.0 ports
 
-This directory documents the user-data ports layout. Installed firmware will scan `/userdata/ports/` recursively.
+The firmware scans the writable `/userdata/ports/` tree recursively for `.sh` entry points.
 
 ## Supported layout
 
@@ -15,19 +15,25 @@ This directory documents the user-data ports layout. Installed firmware will sca
     diagnostics/
       port.ini
       run.sh
-  chroot/
-    rootfs/                 # optional managed compatibility root
 ```
 
-A port entry point is a `.sh` file. A `port.ini` manifest should sit beside nested entry points and declare a display name, description, architecture and runtime mode. The launcher must show the path and ask before starting it.
+## Automatic permissions
+
+When ports are imported or refreshed, the permission helper applies:
+
+- Directories: `0755`.
+- Shell entry points (`.sh`): `0755` (executable).
+- Other regular files: `0644` (not executable by default).
+
+This is intentionally not `0777`: ports do not need world-write permissions, setuid/setgid bits, file capabilities, or root privileges merely to launch.
+
+The helper is repeatable and can repair permissions after copying a port. A newly copied port receives these modes on the next import/refresh. The underlying userdata filesystem must support Unix permission bits; FAT/exFAT may ignore chmod or present synthetic permissions.
 
 ## Runtime rules
 
-- Scripts are never auto-executed just because they were copied into the folder.
-- Run ports under a dedicated unprivileged account with a minimal environment.
-- A legacy port can request the managed compatibility chroot in its manifest. The launcher uses only the fixed administrator-managed root at `/userdata/ports/chroot/rootfs`.
-- Do not let a port choose an arbitrary chroot root or run as root by default.
-- A chroot is not a full security sandbox. Keep sensitive host paths, credentials and unrestricted system write access out of it.
-- Scripts and dependencies must be reviewed for ARM64 and the firmware's available libraries.
+- Scripts are never auto-executed just because they were copied into the folder. The user must select a port and confirm launch.
+- A port should run as the normal frontend user, with only the permissions it needs.
+- Do not run downloaded ports as root by default.
+- Review scripts and dependencies for ARM64 and the firmware's available libraries.
 
-The sample port only prints a message. It does not demonstrate or enable chroot execution.
+The sample port only prints a message.
