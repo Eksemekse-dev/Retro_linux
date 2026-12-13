@@ -1,0 +1,33 @@
+#!/bin/sh
+# USB tethering for iPhone/iPad using the Linux ipheth driver.
+# This does not require an external Wi-Fi adapter.
+LOG=/userdata/logs/iphone-usb.log
+
+start() {
+    mkdir -p /userdata/logs /run
+    if command -v modprobe >/dev/null 2>&1; then
+        modprobe ipheth 2>/dev/null || true
+    fi
+    # The driver may be built into the vendor kernel; wait for its netdev.
+    for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        for net in /sys/class/net/*; do
+            [ -e "$net/device/driver" ] || continue
+            driver=$(basename "$(readlink -f "$net/device/driver")" 2>/dev/null)
+            [ "$driver" = ipheth ] || continue
+            iface=$(basename "$net")
+            echo "iPhone USB interface detected: $iface"
+            udhcpc -i "$iface" -t 12 -b -q -x hostname:retrolinux
+            return $?
+        done
+        sleep 1
+    done
+    echo "No iPhone USB tethering interface detected"
+    return 0
+}
+
+case "$1" in
+    start) start > "$LOG" 2>&1 & ;;
+    restart) start > "$LOG" 2>&1 ;;
+    stop) killall udhcpc 2>/dev/null || true ;;
+esac
+exit 0
