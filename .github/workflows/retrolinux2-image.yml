@@ -46,7 +46,7 @@ jobs:
           done
           sudo apt-get update
           sudo apt-get install -y genimage mtools dosfstools device-tree-compiler gdisk \
-            qemu-user libssl-dev
+            qemu-user libssl-dev bc bison flex libelf-dev
 
       - name: Fetch Buildroot
         run: |
@@ -72,6 +72,18 @@ jobs:
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
           make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
 
+      - name: Build H700 kernel with iPhone USB tethering
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch orange-pi-4.9-sun50iw9 \
+            https://github.com/orangepi-xunlong/linux-orangepi.git "$HOME/kernel"
+          git clone --depth 1 https://android.googlesource.com/platform/system/tools/mkbootimg "$HOME/mkbootimg"
+          CROSS_COMPILE="$HOME/out/host/bin/aarch64-buildroot-linux-gnu-" \
+            bash retrolinux2/image/build-h700-kernel.sh \
+              "$HOME/kernel" \
+              "$PWD/upstream/knulli-linux/board/allwinner/h700/linux-sunxi64-legacy.config" \
+              "$PWD/upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img" \
+              "$HOME/mkbootimg" "$HOME/h700-boot.img"
       - name: Test emulators with the target binaries
         run: |
           set -o pipefail
@@ -89,7 +101,7 @@ jobs:
           git -C "$HOME/tools" checkout -q FETCH_HEAD
           make -C "$HOME/tools"
           bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
-            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist 2>&1 | tee "$HOME/test.log"
+            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist "$HOME/h700-boot.img" 2>&1 | tee "$HOME/test.log"
           bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
             upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
           ls -l dist
