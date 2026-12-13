@@ -106,7 +106,7 @@ jobs:
           bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
             upstream/knulli-linux "$HOME/tools/dragonsecboot" dist "$HOME/h700-boot.img" 2>&1 | tee "$HOME/test.log"
           bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
-            upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
+            upstream/knulli-linux "$HOME/check" "$HOME/h700-boot.img" 2>&1 | tee -a "$HOME/test.log"
           ls -l dist
           echo "::notice title=Image::$(ls -l dist | awk '{print $5, $9}' | tr '\n' ' ')"
 
