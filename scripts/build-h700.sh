@@ -21,6 +21,8 @@ grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$MAKE_VAR
 BUILD_ROOT="$(sed -n 's/^Build directory:[[:space:]]*//p' <<<"$MAKE_VARS")"
 [[ -n "$BUILD_ROOT" ]] || fail "Could not determine the upstream build directory"
 
+bash "$ROOT/scripts/enable-iphone-usb.sh" "$UPSTREAM"
+
 cat <<'NOTICE'
 Configuring the upstream H700 build and checking its resolved device list.
 The build will proceed only if the generated Buildroot configuration includes
