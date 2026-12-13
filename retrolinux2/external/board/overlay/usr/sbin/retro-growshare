@@ -11,8 +11,11 @@ type=$(echo "$info" | awk '/^Partition GUID code:/ {print $4}')
     echo "partition 5 is not RETROSHARE" >&2
     exit 1
 }
-[ "$type" = 0700 ] || { echo "partition 5 is not Microsoft basic data" >&2; exit 1; }
+case "$type" in
+    0700|EBD0A0A2-B9E5-4433-87C0-68B6B72699C7) ;;
+    *) echo "partition 5 is not Microsoft basic data (type: $type)" >&2; exit 1 ;;
+esac
 # Relocate the backup GPT header, then extend only the final FAT partition.
 sgdisk -e "$disk"
-sgdisk -d 5 -n "5:$start:0" -t 5:0700 -c 5:RETROSHARE "$disk"
+sgdisk -d 5 -n "5:$start:0" -t 5:0700 -c 5:share "$disk"
 sgdisk -v "$disk"
