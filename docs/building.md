@@ -24,7 +24,7 @@ From the Retro_linux project root:
 bash scripts/build-h700.sh
 ```
 
-The wrapper first runs `h700-config`, then checks the generated `output/h700/.config` for both `BR2_PACKAGE_BATOCERA_TARGET_H700=y` and the exact `allwinner/h700/rg35xx-plus` image target. It stops if the resolved configuration does not include the Plus profile. If the check passes, it invokes the upstream `h700-build` target.
+Before configuration, the wrapper runs `scripts/enable-iphone-usb.sh` against the pinned KNULLI source. This changes the H700 legacy kernel config from `# CONFIG_USB_IPHETH is not set` to `CONFIG_USB_IPHETH=y`, enabling the kernel's Apple iPhone USB Ethernet driver in the built-in kernel. The helper is idempotent and edits the checked-out KNULLI submodule working tree locally; it does not change the pinned upstream commit. The wrapper first runs `h700-config`, then checks the generated `output/h700/.config` for both `BR2_PACKAGE_BATOCERA_TARGET_H700=y` and the exact `allwinner/h700/rg35xx-plus` image target. It stops if the resolved configuration does not include the Plus profile. If the check passes, it invokes the upstream `h700-build` target.
 
 ## How RG35XX Plus is selected
 
@@ -58,7 +58,7 @@ The helper reports the file size, detected file type, and SHA-256 checksum. It d
 
 `bash scripts/validate-target.sh` checks that the Plus board directory, boot-generation script, image layout, boot-package marker, H700 image-target list, and U-Boot device list are present in the pinned KNULLI source.
 
-This is source-configuration validation only. It does not compile, flash, or prove that an image boots on physical hardware.
+This is source-configuration validation only. It does not compile, flash, or prove that an image boots on physical hardware. Enabling `CONFIG_USB_IPHETH=y` provides the kernel driver only; successful iPhone tethering also depends on USB device detection, iPhone trust/pairing support, userspace components, DHCP, and testing with the actual iPhone and cable. Those userspace and hardware checks are not yet confirmed.
 
 ## Upstream references
 
