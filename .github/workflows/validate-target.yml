@@ -39,5 +39,15 @@ jobs:
           test "$status" -eq 2
           grep -q '^Usage:' /tmp/inspect-image-usage.log
 
+      - name: Test iPhone USB kernel-config helper
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          mkdir -p "$tmpdir/board/allwinner/h700"
+          cp upstream/knulli-linux/board/allwinner/h700/linux-sunxi64-legacy.config "$tmpdir/board/allwinner/h700/"
+          bash scripts/enable-iphone-usb.sh "$tmpdir"
+          grep -Fqx 'CONFIG_USB_IPHETH=y' "$tmpdir/board/allwinner/h700/linux-sunxi64-legacy.config"
+          bash scripts/enable-iphone-usb.sh "$tmpdir"
       - name: Validate RG35XX Plus profile and H700 build target
         run: bash scripts/validate-target.sh
