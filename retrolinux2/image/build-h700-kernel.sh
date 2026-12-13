@@ -9,9 +9,9 @@ config="$(realpath "$2")"
 stock_boot="$(realpath "$3")"
 mkbootimg_dir="$(realpath "$4")"
 output="$(realpath -m "$5")"
-cross="\${CROSS_COMPILE:?Set CROSS_COMPILE to the Buildroot AArch64 toolchain prefix}"
+cross="${CROSS_COMPILE:?Set CROSS_COMPILE to the Buildroot AArch64 toolchain prefix}"
 
-command -v "\${cross}gcc" >/dev/null
+command -v "${cross}gcc" >/dev/null
 test -x "$mkbootimg_dir/unpack_bootimg.py"
 test -f "$mkbootimg_dir/mkbootimg.py"
 
