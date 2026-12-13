@@ -36,6 +36,14 @@ jobs:
 
       - name: Install host tools
         run: |
+          # Hosted runners may contain a Microsoft package feed that returns 403.
+          # It is not needed for this Buildroot image, so disable only that feed.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "${source}.disabled"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y genimage mtools dosfstools device-tree-compiler gdisk \
             qemu-user libssl-dev
