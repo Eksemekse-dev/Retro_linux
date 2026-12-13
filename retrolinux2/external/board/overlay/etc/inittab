@@ -12,5 +12,5 @@
 # Recovery shell on the serial console (UART pads; physical access only).
 ttyS0::askfirst:-/bin/sh
 
-::shutdown::/etc/init.d/rcK
+::shutdown:/etc/init.d/rcK
 ::shutdown:/bin/umount -a -r
