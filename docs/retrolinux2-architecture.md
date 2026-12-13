@@ -67,6 +67,9 @@ This is a new userspace and product design, not a new Linux kernel written from 
 7. **Ports manager and shell scripts**
    - The Ports view scans `/userdata/ports/` recursively for `.sh` entry points and displays scripts by folder/category.
    - A port can live directly in `ports/` or in a nested directory such as `ports/<category>/<port-name>/`.
+   - A permission refresh helper sets directories to mode `0755`, `.sh` entry points to `0755`, and other regular files to `0644`; it never applies `0777`, setuid, setgid or file capabilities.
+   - The helper runs after importing/copying ports and can be run again to repair permissions. New ports added later are handled on the next import/refresh.
+   - The userdata filesystem must support Unix permission bits (for example ext4). FAT/exFAT may ignore or emulate chmod permissions.
    - Prefer a small metadata file beside each entry point (name, description, architecture, command and whether a compatibility root is required); do not infer arbitrary commands from filenames.
    - Never execute a discovered script automatically. Show its source location and request explicit user confirmation.
    - Run ports as a dedicated unprivileged account with a minimal environment, controlled working directory, output logging and a clean exit path.
