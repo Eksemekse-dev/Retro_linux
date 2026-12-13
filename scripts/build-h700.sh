@@ -14,7 +14,7 @@ fail() {
 [[ -f "$UPSTREAM/configs/knulli-h700.board" ]] || fail "KNULLI H700 board configuration is missing"
 command -v docker >/dev/null 2>&1 || fail "Docker is required by the upstream default build mode"
 
-MAKE_VARS="$(make -s -C "$UPSTREAM" vars)"
+MAKE_VARS="$(make -s -C "$UPSTREAM" vars "$@")"
 grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$MAKE_VARS" \
   || fail "The pinned KNULLI revision does not advertise the h700 target"
 
