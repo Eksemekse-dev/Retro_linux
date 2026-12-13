@@ -1,3 +1,0 @@
-config BR2_PACKAGE_KNULLI_DRMINFO
-       depends on BR2_PACKAGE_LIBDRM
-       bool "knulli-drminfo"

@@ -1,6 +1,0 @@
-config BR2_PACKAGE_DRASTIC_LAYOUT
-	bool "drastic_layout"
-	help
-          layout for Advanced Drastic
-
-           https://github.com/trngaje/drastic_layout

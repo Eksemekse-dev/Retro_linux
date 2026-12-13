@@ -1,4 +1,0 @@
-config BR2_PACKAGE_ES_THEME_KNULLI
-	bool "EmulationStation theme Knulli (Batocera version)"
-	help
-	  https://github.com/symbuzzer/es-theme-knulli

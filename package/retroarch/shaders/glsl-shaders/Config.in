@@ -1,6 +1,0 @@
-config BR2_PACKAGE_GLSL_SHADERS
-    bool "glsl-shaders"
-    help
-      Common GSLS shaders for RetroArch.
-
-      http://www.libretro.com
