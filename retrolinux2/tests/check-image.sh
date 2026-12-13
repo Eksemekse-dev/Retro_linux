@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the finished card image. Usage: check-image.sh IMAGE.img.gz KNULLI_DIR WORK_DIR
+# Verify the finished card image. Usage: check-image.sh IMAGE.img.gz KNULLI_DIR WORK_DIR [EXPECTED_BOOT_IMG]
 set -euo pipefail
 image=$1 knulli=$2 work=$3
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,8 +18,10 @@ names=$(sgdisk -p "$disk" | awk '/^ +[0-9]+ /{print $NF}' | tr '\n' ' ')
 [[ "$names" == "boot env boot-resource userdata share " ]] || fail "unexpected partitions: $names"
 
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
+expected_boot="${4:-$board/boot.img}"
+[[ -s "$expected_boot" ]] || fail "expected boot image not found: $expected_boot"
 same_at 262144 "$board/boot0.img"
-same_at 37748736 "$board/boot.img"
+same_at 37748736 "$expected_boot"
 [[ "$(dd if="$disk" bs=1 skip=16793600 count=13 status=none)" == sunxi-package ]] ||
     fail "no boot package at 16793600"
 
@@ -42,7 +44,7 @@ sgdisk -v "$disk"
 (($(sector 5 Last) > 8000000)) || fail "RETROSHARE did not grow"
 (($(sector 4 Last) < 8000000)) || fail "Linux userdata unexpectedly grew"
 same_at 262144 "$board/boot0.img"
-same_at 37748736 "$board/boot.img"
+same_at 37748736 "$expected_boot"
 extract_partition 5 "$work/share.vfat"
 fsck.fat -n "$work/share.vfat"
 mdir -i "$work/share.vfat" ::
