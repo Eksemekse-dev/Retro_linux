@@ -1,0 +1,4 @@
+[submodule "upstream/knulli-linux"]
+	path = upstream/knulli-linux
+	url = https://github.com/knulli-cfw/knulli-linux.git
+	branch = knulli-main
