@@ -26,6 +26,11 @@ bash scripts/build-h700.sh
 
 Before configuration, the wrapper runs `scripts/enable-iphone-usb.sh` against the pinned KNULLI source. This changes the H700 legacy kernel config from `# CONFIG_USB_IPHETH is not set` to `CONFIG_USB_IPHETH=y`, enabling the kernel's Apple iPhone USB Ethernet driver in the built-in kernel. The helper is idempotent and edits the checked-out KNULLI submodule working tree locally; it does not change the pinned upstream commit. The wrapper first runs `h700-config`, then checks the generated `output/h700/.config` for both `BR2_PACKAGE_BATOCERA_TARGET_H700=y` and the exact `allwinner/h700/rg35xx-plus` image target. It stops if the resolved configuration does not include the Plus profile. If the check passes, it invokes the upstream `h700-build` target.
 
+## CPU performance configuration
+
+The pinned H700 kernel configuration already defaults to the `performance` CPU-frequency governor through `CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y` and includes `CONFIG_CPU_FREQ_GOV_PERFORMANCE=y`. It also enables thermal management with `CONFIG_THERMAL=y` and `CONFIG_CPU_THERMAL=y`.
+
+No CPU frequency ceiling or voltage/overclock settings are changed by this project. The device's supported frequency table and thermal limits remain controlled by the platform kernel/device-tree configuration. Raising those limits without verified RG35XX Plus-specific thermal and stability data would be unsafe and is not part of this build.
 ## How RG35XX Plus is selected
 
 The current upstream KNULLI build is multi-image for H700 devices; there is no separate top-level `rg35xx-plus-build` target. The H700 image list in `package/system/knulli-system/Config.in` includes `allwinner/h700/rg35xx-plus`. The post-image script iterates that list and builds a separate image using each device directory's `create-boot-script.sh` and `genimage.cfg`.
