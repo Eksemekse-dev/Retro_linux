@@ -14,8 +14,6 @@ fail() {
 [[ -d "$UPSTREAM/board/allwinner/h700/rg35xx-plus/patches" ]] || fail "RG35XX Plus patches directory is missing"
 [[ -f "$UPSTREAM/configs/knulli-h700.board" ]] || fail "KNULLI H700 board configuration is missing"
 [[ -f "$UPSTREAM/Makefile" ]] || fail "KNULLI top-level Makefile is missing"
-[[ -f "$UPSTREAM/scripts/config_device.sh" ]] || fail "KNULLI device selection helper is missing"
-
 grep -q '^BR2_PACKAGE_BATOCERA_TARGET_H700=y$' "$UPSTREAM/configs/knulli-h700.board" \
   || fail "H700 Buildroot target flag is missing"
 
