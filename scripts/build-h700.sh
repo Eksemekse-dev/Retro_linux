@@ -21,9 +21,9 @@ grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$MAKE_VAR
 BUILD_ROOT="$(sed -n 's/^Build directory:[[:space:]]*//p' <<<"$MAKE_VARS")"
 [[ -n "$BUILD_ROOT" ]] || fail "Could not determine the upstream build directory"
 
-# KNULLI's Docker wrapper unconditionally requests a pseudo-TTY (-t).
-# GitHub Actions runners are non-interactive, so strip -t and enable BATCH_MODE
-# (which also prevents KNULLI from adding -i).
+# KNULLI's Docker run wrapper unconditionally requests a pseudo-TTY (-t).
+# GitHub Actions runners are non-interactive, so strip -t only from docker run.
+# Preserve -t on docker build, where it specifies the image tag.
 DOCKER_BIN="$(command -v docker)"
 DOCKER_WRAPPER_DIR="$(mktemp -d)"
 trap 'rm -rf "$DOCKER_WRAPPER_DIR"' EXIT
@@ -32,13 +32,18 @@ export DOCKER_BIN
 cat > "$DOCKER_WRAPPER" <<'DOCKER_WRAPPER_SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
-args=()
-for arg in "$@"; do
-  if [[ "$arg" != "-t" ]]; then
-    args+=("$arg")
-  fi
-done
-exec "$DOCKER_BIN" "${args[@]}"
+if [[ "${1:-}" == "run" ]]; then
+  command="$1"
+  shift
+  args=("$command")
+  for arg in "$@"; do
+    if [[ "$arg" != "-t" ]]; then
+      args+=("$arg")
+    fi
+  done
+  exec "$DOCKER_BIN" "${args[@]}"
+fi
+exec "$DOCKER_BIN" "$@"
 DOCKER_WRAPPER_SCRIPT
 chmod +x "$DOCKER_WRAPPER"
 
