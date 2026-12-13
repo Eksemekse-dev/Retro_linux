@@ -6,7 +6,6 @@ STATUS=/run/usb-internet-status
 EVENT=/run/usb-internet-event
 G=/sys/kernel/config/usb_gadget/retrolinux
 IFACE=usb0
-PID=/run/udhcpc.usb0.pid
 
 log() { mkdir -p /userdata/logs; echo "$(date) $*" >> "$LOG"; }
 status() { echo "$1" > "$STATUS"; chmod 0644 "$STATUS"; }
@@ -17,8 +16,7 @@ has_internet() {
     wget -q -T 4 -O /dev/null http://connectivitycheck.gstatic.com/generate_204
 }
 stop_dhcp() {
-    if [ -f "$PID" ]; then kill "$(cat "$PID")" 2>/dev/null; rm -f "$PID"; fi
-    killall udhcpc 2>/dev/null
+    ip addr flush dev "$IFACE" 2>/dev/null
 }
 
 setup_gadget() {
@@ -62,8 +60,8 @@ setup_gadget() {
 }
 
 cleanup() {
+    if [ -e "$G/UDC" ]; then echo "" > "$G/UDC" 2>/dev/null; fi
     stop_dhcp
-    if [ -d "$G/UDC" ] || [ -f "$G/UDC" ]; then echo "" > "$G/UDC" 2>/dev/null; fi
 }
 watch() {
     : > "$LOG"
@@ -90,7 +88,7 @@ watch() {
                 fi
                 ip link set "$IFACE" up 2>>"$LOG"
                 if ! has_address; then
-                    udhcpc -i "$IFACE" -q -n -t 2 -T 3 -p "$PID" >>"$LOG" 2>&1
+                    udhcpc -i "$IFACE" -q -n -t 2 -T 3 >>"$LOG" 2>&1
                 fi
                 if has_address; then
                     if has_internet; then
@@ -123,7 +121,6 @@ watch() {
                 if [ "$seen" -eq 1 ]; then
                     log "USB host disconnected"
                     stop_dhcp
-                    ip addr flush dev "$IFACE" 2>/dev/null
                     status "disconnected"
                 fi
                 seen=0
