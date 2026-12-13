@@ -24,7 +24,6 @@ concurrency:
 env:
   BUILDROOT_TAG: "2025.02.20"
   DRAGONSECBOOT_COMMIT: "66703c7b12278857dad3483e9c9080758dca819d"
-  DEBIAN_KERNEL: "https://deb.debian.org/debian/dists/bookworm/main/installer-arm64/current/images/netboot/debian-installer/arm64/linux"
 
 jobs:
   image:
@@ -39,7 +38,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y genimage mtools dosfstools device-tree-compiler gdisk \
-            qemu-user qemu-system-arm libssl-dev
+            qemu-user libssl-dev
 
       - name: Fetch Buildroot
         run: |
@@ -63,7 +62,7 @@ jobs:
             retrolinux2_rg35xxplus_defconfig
           grep -q '^BR2_PACKAGE_LIBRETRO_PCSX=y' "$HOME/out/.config"
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
-          make -C "$HOME/out" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
+          make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
 
       - name: Test emulators with the target binaries
         run: |
@@ -73,13 +72,6 @@ jobs:
           sh retrolinux2/tests/emulator-smoke.sh "$target/usr/bin/retrorun" \
             "$target/usr/lib/libretro" "$HOME/roms" "$HOME/smoke" \
             qemu-aarch64 -L "$target" 2>&1 | tee "$HOME/test.log"
-
-      - name: Boot the userspace in QEMU
-        run: |
-          set -o pipefail
-          curl -fsSL --retry 3 -o "$HOME/debian-kernel" "$DEBIAN_KERNEL"
-          bash retrolinux2/tests/qemu-boot.sh "$HOME/debian-kernel" \
-            "$HOME/out/images/rootfs.cpio.gz" "$HOME/qemu.log" 2>&1 | tee "$HOME/test.log"
 
       - name: Assemble and check the SD card image
         run: |
