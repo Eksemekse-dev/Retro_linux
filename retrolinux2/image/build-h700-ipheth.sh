@@ -16,6 +16,10 @@ python3 "$here/vendor_kernel.py" config "$boot" > "$kernel/.config"
 "$kernel/scripts/config" --file "$kernel/.config" --module USB_IPHETH
 # LOCALVERSION= stops a "+" being appended for a git checkout.
 build() { make -C "$kernel" ARCH=arm64 CROSS_COMPILE="$cross" LOCALVERSION= "$@"; }
+# phy_device.c in this vendor tree directly calls the Motorcomm YT8511
+# helper. It must be linked into vmlinux while generating Module.symvers;
+# leaving the driver as a module produces an unresolved vmlinux symbol.
+"$kernel/scripts/config" --file "$kernel/.config" --enable MOTORCOMM_PHY
 build olddefconfig
 grep -qx 'CONFIG_USB_IPHETH=m' "$kernel/.config"
 # vmlinux first: its symbol checksums (Module.symvers) go into the module.
