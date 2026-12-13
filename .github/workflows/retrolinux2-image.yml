@@ -24,6 +24,7 @@ concurrency:
 env:
   BUILDROOT_TAG: "2025.02.20"
   DRAGONSECBOOT_COMMIT: "66703c7b12278857dad3483e9c9080758dca819d"
+  H700_KERNEL_COMMIT: "0cd0547ea405b84b5b60fbc92978ac1bc2b68055"
 
 jobs:
   image:
@@ -75,8 +76,10 @@ jobs:
       - name: Build H700 kernel with iPhone USB tethering
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch orange-pi-4.9-sun50iw9 \
-            https://github.com/orangepi-xunlong/linux-orangepi.git "$HOME/kernel"
+          git init -q "$HOME/kernel"
+          git -C "$HOME/kernel" remote add origin https://github.com/orangepi-xunlong/linux-orangepi.git
+          git -C "$HOME/kernel" fetch -q --depth 1 origin "$H700_KERNEL_COMMIT"
+          git -C "$HOME/kernel" checkout -q FETCH_HEAD
           git clone --depth 1 https://android.googlesource.com/platform/system/tools/mkbootimg "$HOME/mkbootimg"
           CROSS_COMPILE="$HOME/out/host/bin/aarch64-buildroot-linux-gnu-" \
             bash retrolinux2/image/build-h700-kernel.sh \
