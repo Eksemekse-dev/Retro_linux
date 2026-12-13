@@ -224,6 +224,8 @@ class App:
                 Item(self.t("brightness"), value=f"{self.settings['brightness']}%", adjust=brightness),
                 Item(self.t("language"), language, self.settings["language"].upper(), language),
                 Item(self.t("wifi"), self.wifi, detail="wifi.txt"),
+                Item("Sparuj z iPhone", self.iphone_pair,
+                     detail="USB • Hotspot osobisty • Zaufaj temu komputerowi"),
                 Item(self.t("sound"), self.sound_test),
                 Item(self.t("buttons"), self.button_test),
                 Item(self.t("perms"), self.permissions),
@@ -236,6 +238,46 @@ class App:
         device.command("/etc/init.d/S45retrowifi", "restart")
         self.input.drain()
         self.message("Wi-Fi", [f"{self.t('address')}: {device.address()}"] + self.tail(paths.LOGS / "wifi.log"))
+
+    def iphone_pair(self) -> None:
+        self.message("Sparuj z iPhone", [
+            "Odblokuj iPhone i wlacz Hotspot osobisty.",
+            "Podlacz go przewodem USB i zaakceptuj „Zaufaj”.",
+            "Trwa wykrywanie interfejsu i pobieranie adresu IP..."
+        ], wait=False)
+        device.command("/etc/init.d/S21iphone", "restart")
+
+        details = []
+        try:
+            for entry in Path("/sys/class/net").iterdir():
+                if entry.name == "lo":
+                    continue
+                try:
+                    driver = (entry / "device" / "driver").resolve().name
+                except OSError:
+                    driver = ""
+                if driver == "ipheth":
+                    details.append("Interfejs iPhone: " + entry.name)
+                    try:
+                        result = subprocess.run(
+                            ["ip", "-4", "-o", "addr", "show", "dev", entry.name],
+                            capture_output=True, text=True, timeout=3
+                        )
+                        addresses = [line.split()[3] for line in result.stdout.splitlines()
+                                     if len(line.split()) >= 4]
+                        details.append("Adres IP: " + (", ".join(addresses) if addresses else "brak"))
+                    except (OSError, subprocess.SubprocessError):
+                        details.append("Nie mozna odczytac adresu IP")
+                    break
+            if not details:
+                details.append("Nie wykryto interfejsu ipheth.")
+        except OSError:
+            details.append("Nie mozna odczytac interfejsow sieciowych.")
+
+        details.extend(self.tail(paths.LOGS / "iphone-usb.log", 5))
+        details.append("Status: " + device.network_status())
+        self.input.drain()
+        self.message("Sparuj z iPhone", details)
 
     def permissions(self) -> None:
         paths.PORTS.mkdir(parents=True, exist_ok=True)
