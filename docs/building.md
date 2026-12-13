@@ -44,6 +44,16 @@ upstream/knulli-linux/output/h700/images/knulli/images/rg35xx-plus/
 
 The directory should contain the compressed RG35XX Plus image and its associated metadata/checksums. Do not flash an image merely because compilation completed: confirm the output filename and inspect the generated image before testing on the exact device with a recoverable SD-card backup.
 
+## Inspecting a generated image
+
+After a build, pass the image file you want to inspect to:
+
+```bash
+bash scripts/inspect-image.sh /path/to/your-image.img
+```
+
+The helper reports the file size, detected file type, and SHA-256 checksum. It does not modify or flash the image, and these checks do not prove that the image contains the RG35XX Plus boot assets or will boot on hardware.
+
 ## Validation scope
 
 `bash scripts/validate-target.sh` checks that the Plus board directory, boot-generation script, image layout, boot-package marker, H700 image-target list, and U-Boot device list are present in the pinned KNULLI source.
