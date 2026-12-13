@@ -44,7 +44,7 @@ class App:
         self.screen.fill(BG)
         self.screen.fill(PANEL, 0, 0, WIDTH, 56)
         self.screen.text(20, 11, title, ACCENT, PANEL, "bold", 420)
-        status = "  ".join(x for x in (device.battery(), device.clock()) if x)
+        status = "  ".join(x for x in (device.battery(), device.network_status(), device.clock()) if x)
         self.screen.text(WIDTH - 20 - self.screen.font.width(status, "normal"), 16, status, DIM, PANEL)
 
     def footer(self, text: str) -> None:
