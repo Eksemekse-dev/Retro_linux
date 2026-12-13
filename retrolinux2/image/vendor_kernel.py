@@ -78,6 +78,25 @@ def symbol_crcs(image):
             for i, name in enumerate(names)}
 
 
+def sync_symvers(image_path, symvers_path):
+    """Use the exact export CRCs embedded in the vendor boot kernel."""
+    vendor = symbol_crcs(load(image_path))
+    rows = []
+    found = set()
+    with open(symvers_path, encoding="utf-8") as stream:
+        for line in stream:
+            fields = line.rstrip("\\n").split("\\t")
+            if len(fields) >= 2 and fields[1] in vendor:
+                fields[0] = "0x%08x" % vendor[fields[1]]
+                found.add(fields[1])
+            rows.append("\\t".join(fields))
+    missing = sorted(set(vendor) - found)
+    if missing:
+        raise SystemExit("vendor exports missing from kernel source: " + " ".join(missing[:30]))
+    with open(symvers_path, "w", encoding="utf-8") as stream:
+        stream.write("\\n".join(rows) + "\\n")
+
+
 def module_versions(path):
     module = open(path, "rb").read()
     shoff, = struct.unpack_from("<Q", module, 0x28)
@@ -94,7 +113,7 @@ def module_versions(path):
 
 
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] not in ("config", "check"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("config", "check", "sync-symvers"):
         raise SystemExit(__doc__)
     image = load(sys.argv[2])
     if sys.argv[1] == "config":
