@@ -9,7 +9,7 @@ IFACE=usb0
 
 log() { mkdir -p /userdata/logs; echo "$(date) $*" >> "$LOG"; }
 status() { echo "$1" > "$STATUS"; chmod 0644 "$STATUS"; }
-event() { echo "$1" > "$EVENT.tmp"; chmod 0644 "$EVENT.tmp"; mv -f "$EVENT.tmp" "$EVENT"; }
+event() { echo "$1:$(date +%s)" > "$EVENT.tmp"; chmod 0644 "$EVENT.tmp"; mv -f "$EVENT.tmp" "$EVENT"; }
 has_address() { ip -4 -o addr show dev "$IFACE" 2>/dev/null | grep -q 'inet '; }
 has_internet() {
     ip -4 route get 1.1.1.1 2>/dev/null | grep -q "dev $IFACE" || return 1
