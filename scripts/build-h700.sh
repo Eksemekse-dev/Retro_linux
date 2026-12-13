@@ -47,6 +47,12 @@ exec "$DOCKER_BIN" "$@"
 DOCKER_WRAPPER_SCRIPT
 chmod +x "$DOCKER_WRAPPER"
 
+# Docker creates missing bind-mount source directories as root. KNULLI runs
+# Buildroot inside the container with the host UID/GID, so create its writable
+# host-side cache directories before the first container invocation.
+mkdir -p "$UPSTREAM/dl" "$UPSTREAM/buildroot-ccache"
+chmod u+rwx "$UPSTREAM/dl" "$UPSTREAM/buildroot-ccache"
+
 # Build the pinned KNULLI toolchain container locally. The upstream default
 # dependency tries to pull knulli/knulli-build:latest, which is not publicly
 # available to GitHub-hosted runners.
