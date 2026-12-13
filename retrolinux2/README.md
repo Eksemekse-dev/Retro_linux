@@ -14,7 +14,7 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 - SDL2 audio plus ALSA userspace for speaker/headphone output, after the H700 codec/amplifier path is identified and tested.
 - SDL2 GameController/joystick input for the built-in gamepad, with configurable mappings.
 - Independent emulator processes, with per-platform ROM directories.
-- Recursive `ports/` catalog for `.sh` entry points and nested port folders; optional compatibility chroot is controlled by manifests and is not treated as a security sandbox.
+- Recursive `ports/` catalog for `.sh` entry points and nested port folders; permission refresh sets directories and shell entry points executable without granting world-write or administrator privileges.
 - Persistent user data separated from the read-only system.
 - KNULLI H700 board files retained as a hardware reference until the new boot chain is independently validated.
 
@@ -28,7 +28,6 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
   ports/
     *.sh
     <category>/<port-name>/*.sh
-    chroot/
   apps/
     appimage/
   saves/
@@ -39,6 +38,6 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 
 ## Current limitations
 
-This scaffold does not yet contain a validated RG35XX Plus defconfig or a bootable image. Do not flash it to a console. Audio, controls, port execution and chroot integration are design requirements, not verified hardware features. AppImage support is not assumed: standard AppImages are commonly built for x86_64 and desktop Linux, while this target is ARM64 with a minimal root filesystem. The future app manager must inspect architecture and runtime dependencies before accepting an application.
+This scaffold does not yet contain a validated RG35XX Plus defconfig or a bootable image. Do not flash it to a console. Audio, controls and port execution are design requirements, not verified hardware features. AppImage support is not assumed: standard AppImages are commonly built for x86_64 and desktop Linux, while this target is ARM64 with a minimal root filesystem. The future app manager must inspect architecture and runtime dependencies before accepting an application.
 
 See [architecture](../docs/retrolinux2-architecture.md) for the implementation plan and [ports scaffold](ports/README.md) for the port format.
