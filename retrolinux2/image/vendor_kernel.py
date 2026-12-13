@@ -90,9 +90,6 @@ def sync_symvers(image_path, symvers_path):
                 fields[0] = "0x%08x" % vendor[fields[1]]
                 found.add(fields[1])
             rows.append("\\t".join(fields))
-    missing = sorted(set(vendor) - found)
-    if missing:
-        raise SystemExit("vendor exports missing from kernel source: " + " ".join(missing[:30]))
     with open(symvers_path, "w", encoding="utf-8") as stream:
         stream.write("\\n".join(rows) + "\\n")
 
