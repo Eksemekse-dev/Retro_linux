@@ -21,15 +21,37 @@ grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$MAKE_VAR
 BUILD_ROOT="$(sed -n 's/^Build directory:[[:space:]]*//p' <<<"$MAKE_VARS")"
 [[ -n "$BUILD_ROOT" ]] || fail "Could not determine the upstream build directory"
 
+# KNULLI's Docker wrapper unconditionally requests a pseudo-TTY (-t).
+# GitHub Actions runners are non-interactive, so strip -t and enable BATCH_MODE
+# (which also prevents KNULLI from adding -i).
+DOCKER_BIN="$(command -v docker)"
+DOCKER_WRAPPER_DIR="$(mktemp -d)"
+trap 'rm -rf "$DOCKER_WRAPPER_DIR"' EXIT
+DOCKER_WRAPPER="$DOCKER_WRAPPER_DIR/docker"
+export DOCKER_BIN
+cat > "$DOCKER_WRAPPER" <<'DOCKER_WRAPPER_SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+args=()
+for arg in "$@"; do
+  if [[ "$arg" != "-t" ]]; then
+    args+=("$arg")
+  fi
+done
+exec "$DOCKER_BIN" "${args[@]}"
+DOCKER_WRAPPER_SCRIPT
+chmod +x "$DOCKER_WRAPPER"
+
 bash "$ROOT/scripts/enable-iphone-usb.sh" "$UPSTREAM"
 
 cat <<'NOTICE'
-Configuring the upstream H700 build and checking its resolved device list.
-The build will proceed only if the generated Buildroot configuration includes
-the RG35XX Plus image target and its device-specific boot package definition.
+Configuring the upstream H700 build in non-interactive Docker batch mode and
+checking its resolved device list. The build will proceed only if the generated
+Buildroot configuration includes the RG35XX Plus image target and its
+device-specific boot package definition.
 NOTICE
 
-make -C "$UPSTREAM" h700-config "$@"
+make -C "$UPSTREAM" h700-config BATCH_MODE=1 DOCKER="$DOCKER_WRAPPER" "$@"
 
 BUILD_CONFIG="$BUILD_ROOT/h700/.config"
 [[ -s "$BUILD_CONFIG" ]] || fail "Generated Buildroot configuration is missing: $BUILD_CONFIG"
@@ -42,4 +64,4 @@ grep -Eq '^BR2_TARGET_KNULLI_IMAGES="[^"]*allwinner/h700/rg35xx-plus([[:space:]]
 echo "Verified generated configuration includes allwinner/h700/rg35xx-plus."
 echo "Starting the upstream H700 build. The build produces multiple H700 device images."
 
-exec make -C "$UPSTREAM" h700-build "$@"
+make -C "$UPSTREAM" h700-build BATCH_MODE=1 DOCKER="$DOCKER_WRAPPER" "$@"
