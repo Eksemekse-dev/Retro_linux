@@ -24,7 +24,6 @@ concurrency:
 env:
   BUILDROOT_TAG: "2025.02.20"
   DRAGONSECBOOT_COMMIT: "66703c7b12278857dad3483e9c9080758dca819d"
-  H700_KERNEL_COMMIT: "0cd0547ea405b84b5b60fbc92978ac1bc2b68055"
 
 jobs:
   image:
@@ -32,7 +31,6 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      # Only the RG35XX Plus files, not the whole distribution.
       - name: Fetch the pinned KNULLI reference
         run: |
           set -euo pipefail
@@ -50,8 +48,6 @@ jobs:
 
       - name: Install host tools
         run: |
-          # Hosted runners may contain a Microsoft package feed that returns 403.
-          # It is not needed for this Buildroot image, so disable only that feed.
           for source in /etc/apt/sources.list.d/*; do
             [ -f "$source" ] || continue
             if grep -q "packages.microsoft.com" "$source"; then
@@ -67,9 +63,6 @@ jobs:
           git clone --depth 1 --branch "$BUILDROOT_TAG" \
             https://github.com/buildroot/buildroot "$HOME/buildroot"
 
-      # A finished Buildroot tree (toolchain, Python, emulator cores) is reused
-      # until the package set changes; then only the project's own code rebuilds.
-      # The overlay file list is part of the key, so removed files cannot linger.
       - name: Compute cache keys
         id: keys
         run: |
@@ -93,13 +86,6 @@ jobs:
           key: br-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
           restore-keys: br-${{ env.BUILDROOT_TAG }}-
 
-      - name: Restore the iPhone module
-        id: kernel
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/ipheth.ko
-          key: ipheth-v1-${{ env.BUILDROOT_TAG }}-${{ env.H700_KERNEL_COMMIT }}-${{ env.KNULLI_COMMIT }}-${{ hashFiles('retrolinux2/image/build-h700-ipheth.sh', 'retrolinux2/image/vendor_kernel.py') }}
-
       - name: Build the root filesystem
         run: |
           set -o pipefail
@@ -109,14 +95,12 @@ jobs:
             retrolinux2_rg35xxplus_defconfig
           grep -q '^BR2_PACKAGE_LIBRETRO_PCSX=y' "$HOME/out/.config"
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
-          # The project's own programs are always rebuilt from the checkout.
           if [ '${{ steps.system.outputs.cache-hit }}' = true ]; then
             rm -rf "$HOME/out/target/usr/lib/retroui"
             make -C "$HOME/out" retro-ui-dirclean retrorun-dirclean
           fi
           make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
 
-      # Saved right away, so a later failure or cancellation does not lose it.
       - name: Save the built system
         if: steps.system.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -129,25 +113,18 @@ jobs:
           python3 retrolinux2/tests/check_keymap.py \
             upstream/knulli-linux/package/boot/uboot-h700/rg35xx-plus/boot_package/rg35xx-plus.dts
 
-      - name: Build the iPhone tethering module
-        if: steps.kernel.outputs.cache-hit != 'true'
+      - name: Inspect vendor USB gadget support
         run: |
-          set -euo pipefail
-          git init -q "$HOME/kernel"
-          git -C "$HOME/kernel" remote add origin https://github.com/orangepi-xunlong/linux-orangepi.git
-          git -C "$HOME/kernel" fetch -q --depth 1 origin "$H700_KERNEL_COMMIT"
-          git -C "$HOME/kernel" checkout -q FETCH_HEAD
-          CROSS_COMPILE="$HOME/out/host/bin/aarch64-buildroot-linux-gnu-" \
-            bash retrolinux2/image/build-h700-ipheth.sh "$HOME/kernel" \
-              "$PWD/upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img" \
-              "$HOME/ipheth.ko"
-
-      - name: Save the iPhone module
-        if: steps.kernel.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/ipheth.ko
-          key: ${{ steps.kernel.outputs.cache-primary-key }}
+          python3 retrolinux2/image/vendor_kernel.py config \
+            upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img \
+            > "$HOME/vendor-kernel.config"
+          grep -E '^CONFIG_USB_(GADGET|CONFIGFS|CONFIGFS_RNDIS|F_RNDIS|U_ETHER|SUNXI_USB|DWC2)=' \
+            "$HOME/vendor-kernel.config" || true
+          for option in CONFIG_USB_GADGET CONFIG_USB_CONFIGFS CONFIG_USB_CONFIGFS_RNDIS; do
+            if ! grep -q "^${option}=y$" "$HOME/vendor-kernel.config"; then
+              echo "::warning title=USB tethering::$option is not built in; Windows USB internet may be unavailable on this vendor kernel."
+            fi
+          done
 
       - name: Test emulators with the target binaries
         run: |
@@ -166,13 +143,12 @@ jobs:
           git -C "$HOME/tools" checkout -q FETCH_HEAD
           make -C "$HOME/tools"
           bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
-            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist "$HOME/ipheth.ko" 2>&1 | tee "$HOME/test.log"
+            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist 2>&1 | tee "$HOME/test.log"
           bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
             upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
           ls -l dist
           echo "::notice title=Image::$(ls -l dist | awk '{print $5, $9}' | tr '\n' ' ')"
 
-      # Logs of hosted runners need a sign-in; annotations are readable by all.
       - name: Report the failure
         if: failure()
         run: |
