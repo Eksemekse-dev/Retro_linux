@@ -13,23 +13,13 @@ EVENT = struct.Struct("llHHi")
 EV_KEY, EV_ABS = 1, 3
 ABS_X, ABS_Y, ABS_HAT0X, ABS_HAT0Y = 0, 1, 16, 17
 
-# Linux input-event-codes.h gamepad button values (BTN_*).  The
-# RG35XX Plus exposes its controls through these standard BTN codes.
-# Keep the D-pad and keyboard aliases below for device-tree/desktop variants.
+# These are the codes of the RG35XX Plus device tree, NOT the meanings Linux
+# gives the same numbers (BTN_*): here 0x137 is Start and 0x138 is Menu.
+# tests/check_keymap.py compares this table with the device tree.
 KEYS = {
-    0x130: "a",       # BTN_SOUTH
-    0x131: "b",       # BTN_EAST
-    0x133: "x",       # BTN_NORTH
-    0x134: "y",       # BTN_WEST
-    0x136: "l1",      # BTN_TL
-    0x137: "r1",      # BTN_TR
-    0x138: "l2",      # BTN_TL2
-    0x139: "r2",      # BTN_TR2
-    0x13A: "select",  # BTN_SELECT
-    0x13B: "start",   # BTN_START
-    0x13C: "menu",    # BTN_MODE
-    0x13D: "l3",      # BTN_THUMBL
-    0x13E: "r3",      # BTN_THUMBR
+    0x130: "a", 0x131: "b", 0x132: "x", 0x133: "y",
+    0x134: "l1", 0x135: "r1", 0x136: "select", 0x137: "start",
+    0x138: "menu", 0x139: "l3", 0x13A: "l2", 0x13B: "r2", 0x13C: "r3",
     115: "volup", 114: "voldown", 116: "power",
     # D-pads reported as keys, and a PC keyboard for development.
     544: "up", 545: "down", 546: "left", 547: "right",
@@ -59,6 +49,7 @@ class Input:
         self.axis: dict = {}
         self.held: dict = {}
         self.last_raw = ""
+        self.logged = 0
         self.scan()
 
     def scan(self) -> None:
@@ -82,6 +73,10 @@ class Input:
     def _decode(self, kind: int, code: int, value: int) -> list:
         """Translate one event into newly pressed button names."""
         pressed = []
+        # The first events go to ui.log (and so to retro-boot.log on the card).
+        if kind in (EV_KEY, EV_ABS) and self.logged < 200:
+            self.logged += 1
+            print(f"input type={kind} code=0x{code:x} value={value}", flush=True)
         if kind == EV_KEY:
             name = self.keys.get(code)
             if value == 1:

@@ -1,6 +1,6 @@
 #!/bin/sh
 [ "$1" = start ] || exit 0
-(sleep 20 && /usr/sbin/retro-bootlog) &
+(sleep 20; /usr/sbin/retro-bootlog; sleep 70; /usr/sbin/retro-bootlog) &
 # Automated boot test (QEMU): report that userspace and the launcher are up.
 if grep -qw retro.selftest /proc/cmdline; then
     (

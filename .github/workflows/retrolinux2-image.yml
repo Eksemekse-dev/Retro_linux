@@ -93,12 +93,12 @@ jobs:
           key: br-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
           restore-keys: br-${{ env.BUILDROOT_TAG }}-
 
-      - name: Restore the built H700 kernel
+      - name: Restore the iPhone module
         id: kernel
         uses: actions/cache/restore@v4
         with:
-          path: ~/h700-boot.img
-          key: kernel-v1-${{ env.BUILDROOT_TAG }}-${{ env.H700_KERNEL_COMMIT }}-${{ env.KNULLI_COMMIT }}-${{ hashFiles('retrolinux2/image/build-h700-kernel.sh') }}
+          path: ~/ipheth.ko
+          key: ipheth-v1-${{ env.BUILDROOT_TAG }}-${{ env.H700_KERNEL_COMMIT }}-${{ env.KNULLI_COMMIT }}-${{ hashFiles('retrolinux2/image/build-h700-ipheth.sh') }}
 
       - name: Build the root filesystem
         run: |
@@ -124,7 +124,12 @@ jobs:
           path: ~/out
           key: ${{ steps.system.outputs.cache-primary-key }}
 
-      - name: Build H700 kernel with iPhone USB tethering
+      - name: Check the button tables against the device tree
+        run: |
+          python3 retrolinux2/tests/check_keymap.py \
+            upstream/knulli-linux/package/boot/uboot-h700/rg35xx-plus/boot_package/rg35xx-plus.dts
+
+      - name: Build the iPhone tethering module
         if: steps.kernel.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
@@ -132,19 +137,16 @@ jobs:
           git -C "$HOME/kernel" remote add origin https://github.com/orangepi-xunlong/linux-orangepi.git
           git -C "$HOME/kernel" fetch -q --depth 1 origin "$H700_KERNEL_COMMIT"
           git -C "$HOME/kernel" checkout -q FETCH_HEAD
-          git clone --depth 1 https://android.googlesource.com/platform/system/tools/mkbootimg "$HOME/mkbootimg"
           CROSS_COMPILE="$HOME/out/host/bin/aarch64-buildroot-linux-gnu-" \
-            bash retrolinux2/image/build-h700-kernel.sh \
-              "$HOME/kernel" \
+            bash retrolinux2/image/build-h700-ipheth.sh "$HOME/kernel" \
               "$PWD/upstream/knulli-linux/board/allwinner/h700/linux-sunxi64-legacy.config" \
-              "$PWD/upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img" \
-              "$HOME/mkbootimg" "$HOME/h700-boot.img"
+              "$HOME/ipheth.ko"
 
-      - name: Save the built H700 kernel
+      - name: Save the iPhone module
         if: steps.kernel.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: ~/h700-boot.img
+          path: ~/ipheth.ko
           key: ${{ steps.kernel.outputs.cache-primary-key }}
 
       - name: Test emulators with the target binaries
@@ -164,9 +166,9 @@ jobs:
           git -C "$HOME/tools" checkout -q FETCH_HEAD
           make -C "$HOME/tools"
           bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
-            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist "$HOME/h700-boot.img" 2>&1 | tee "$HOME/test.log"
+            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist "$HOME/ipheth.ko" 2>&1 | tee "$HOME/test.log"
           bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
-            upstream/knulli-linux "$HOME/check" "$HOME/h700-boot.img" 2>&1 | tee -a "$HOME/test.log"
+            upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
           ls -l dist
           echo "::notice title=Image::$(ls -l dist | awk '{print $5, $9}' | tr '\n' ' ')"
 

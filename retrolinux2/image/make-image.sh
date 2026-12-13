@@ -4,7 +4,7 @@
 # Needs: dtc, genimage, mkfs.vfat, mcopy, mke2fs.
 set -euo pipefail
 
-[[ $# -ge 4 && $# -le 5 ]] || { sed -n '2,4p' "$0" >&2; echo "Optional fifth argument: rebuilt boot.img" >&2; exit 2; }
+[[ $# -ge 4 && $# -le 5 ]] || { sed -n '2,4p' "$0" >&2; echo "Optional fifth argument: ipheth.ko" >&2; exit 2; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="$(dirname "$here")"
 rootfs="$(realpath "$1")"
@@ -22,10 +22,9 @@ mkdir -p "$input/files/boot" "$input/files/import/roms" "$root/userdata" "$work/
 # 1. Boot chain: vendor boot0, kernel+initramfs and U-Boot environment as they
 #    are; the U-Boot package is re-packed from the pinned parts.
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
-boot_img="${5:-$board/boot.img}"
-[[ -s "$boot_img" ]] || { echo "Missing boot image: $boot_img" >&2; exit 1; }
-cp "$board/boot0.img" "$board/env.img" "$input/"
-cp "$boot_img" "$input/boot.img"
+# The vendor kernel must stay: it carries the gamepad driver changes that the
+# public kernel sources lack, so a rebuilt kernel has dead buttons.
+cp "$board/boot0.img" "$board/boot.img" "$board/env.img" "$input/"
 cp "$knulli/package/boot/uboot-h700/rg35xx-plus/boot_package/"* "$work/package/"
 (
     cd "$work/package"
@@ -38,6 +37,10 @@ cp "$work/package/boot_package.fex" "$input/"
 #    fixed inside that vendor initramfs).
 cp "$rootfs" "$input/files/boot/knulli"
 echo rg35xx-plus > "$input/files/boot/knulli.board"
+if [[ -n "${5:-}" ]]; then
+    mkdir -p "$input/files/modules"
+    cp "$5" "$input/files/modules/ipheth.ko"
+fi
 python3 "$here/make_bootlogo.py" "$input/files/bootlogo.bmp"
 cp "$here/README.txt" "$here/wifi.txt.example" "$input/files/"
 echo "Put files here: roms/<system>/, bios/, ports/, config/" > "$input/files/import/README.txt"
