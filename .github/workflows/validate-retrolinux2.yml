@@ -5,14 +5,20 @@ on:
     paths:
       - "retrolinux2/**"
       - "docs/retrolinux2-architecture.md"
+      - "docs/retrolinux2-h700-bringup.md"
       - "scripts/validate-retrolinux2.sh"
+      - "scripts/validate-retrolinux2-h700.sh"
       - ".github/workflows/validate-retrolinux2.yml"
+      - ".gitmodules"
   pull_request:
     paths:
       - "retrolinux2/**"
       - "docs/retrolinux2-architecture.md"
+      - "docs/retrolinux2-h700-bringup.md"
       - "scripts/validate-retrolinux2.sh"
+      - "scripts/validate-retrolinux2-h700.sh"
       - ".github/workflows/validate-retrolinux2.yml"
+      - ".gitmodules"
   workflow_dispatch:
 
 permissions:
@@ -23,5 +29,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Validate source scaffold
         run: bash scripts/validate-retrolinux2.sh
+      - name: Validate pinned RG35XX Plus H700 reference inputs
+        run: bash scripts/validate-retrolinux2-h700.sh
