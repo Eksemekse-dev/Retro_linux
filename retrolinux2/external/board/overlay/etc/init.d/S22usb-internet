@@ -43,11 +43,14 @@ setup_gadget() {
     echo "RL2-USB-0001" > "$G/strings/0x409/serialnumber"
     echo 02:52:4c:32:00:01 > "$G/functions/rndis.usb0/dev_addr"
     echo 02:52:4c:32:00:02 > "$G/functions/rndis.usb0/host_addr"
-    echo "Windows USB Internet" > "$G/functions/rndis.usb0/interface.rndis"
     echo 250 > "$G/configs/c.1/MaxPower"
     echo 0x80 > "$G/configs/c.1/bmAttributes"
     echo "RNDIS" > "$G/configs/c.1/strings/0x409/configuration"
     [ -L "$G/configs/c.1/rndis.usb0" ] || ln -s "$G/functions/rndis.usb0" "$G/configs/c.1/rndis.usb0"
+    if [ -d "$G/functions/rndis.usb0/os_desc/interface.rndis" ]; then
+        echo RNDIS > "$G/functions/rndis.usb0/os_desc/interface.rndis/compatible_id" 2>>"$LOG" || true
+        echo 5162001 > "$G/functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id" 2>>"$LOG" || true
+    fi
     if [ -d "$G/os_desc" ]; then
         echo 1 > "$G/os_desc/use" 2>>"$LOG" || true
         echo 0xcd > "$G/os_desc/b_vendor_code" 2>>"$LOG" || true
