@@ -1,0 +1,100 @@
+name: Build RG35XX Plus image and publish Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rg35xx-plus-release-build
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build KNULLI H700 image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out repository and pinned KNULLI submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Free runner disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo rm -rf /usr/local/share/powershell /usr/share/swift
+          sudo docker system prune --all --force || true
+          df -h /
+
+      - name: Check build prerequisites and available disk
+        run: |
+          set -euo pipefail
+          command -v docker
+          docker version
+          available_kb="$(df -Pk . | awk 'NR==2 {print $4}')"
+          available_gb="$((available_kb / 1024 / 1024))"
+          echo "Available disk space: ${available_gb} GiB"
+          if (( available_gb < 25 )); then
+            echo "::error::Less than 25 GiB of free disk space is available. Use a larger GitHub Actions runner."
+            exit 1
+          fi
+
+      - name: Validate RG35XX Plus source configuration
+        run: |
+          set -euo pipefail
+          bash -n scripts/*.sh
+          bash scripts/validate-target.sh
+
+      - name: Build KNULLI H700 images
+        run: bash scripts/build-h700.sh
+
+      - name: Locate and inspect RG35XX Plus image
+        id: image
+        run: |
+          set -euo pipefail
+          image_dir="upstream/knulli-linux/output/h700/images/knulli/images/rg35xx-plus"
+          mapfile -t images < <(find "$image_dir" -maxdepth 1 -type f -name 'knulli-h700-rg35xx-plus-*.img.gz' -print | sort)
+          if (( ${#images[@]} != 1 )); then
+            echo "::error::Expected exactly one RG35XX Plus .img.gz image in $image_dir; found ${#images[@]}."
+            printf '%s\n' "${images[@]}"
+            exit 1
+          fi
+          image_path="${images[0]}"
+          test -s "$image_path"
+          bash scripts/inspect-image.sh "$image_path"
+          checksum_path="${image_path}.sha256"
+          sha256sum "$image_path" > "$checksum_path"
+          echo "path=$image_path" >> "$GITHUB_OUTPUT"
+          echo "checksum=$checksum_path" >> "$GITHUB_OUTPUT"
+          echo "filename=$(basename "$image_path")" >> "$GITHUB_OUTPUT"
+
+      - name: Preserve image as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rg35xx-plus-image
+          path: |
+            ${{ steps.image.outputs.path }}
+            ${{ steps.image.outputs.checksum }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_PATH: ${{ steps.image.outputs.path }}
+          CHECKSUM_PATH: ${{ steps.image.outputs.checksum }}
+          IMAGE_NAME: ${{ steps.image.outputs.filename }}
+        run: |
+          set -euo pipefail
+          tag="rg35xx-plus-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" "$IMAGE_PATH" "$CHECKSUM_PATH"             --title "KNULLI for Anbernic RG35XX Plus - ${GITHUB_RUN_ID}"             --notes "Automated KNULLI H700 build for Anbernic RG35XX Plus.
+
+          Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}
+          Commit: ${GITHUB_SHA}
+          Image: ${IMAGE_NAME}
+
+          SHA-256 checksum is attached as a separate asset. This image has been compiled by CI; it has not been verified on physical hardware."
