@@ -1,0 +1,132 @@
+name: Build Retro Linux 2.0 image
+
+on:
+  push:
+    branches: [main, retrolinux2-bootable]
+    paths:
+      - "retrolinux2/**"
+      - ".github/workflows/retrolinux2-image.yml"
+      - "upstream/knulli-linux"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish the image as a GitHub pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retrolinux2-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILDROOT_TAG: "2025.02.20"
+  DRAGONSECBOOT_COMMIT: "66703c7b12278857dad3483e9c9080758dca819d"
+  DEBIAN_KERNEL: "https://deb.debian.org/debian/dists/bookworm/main/installer-arm64/current/images/netboot/debian-installer/arm64/linux"
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the pinned KNULLI reference
+        run: git submodule update --init --depth 1 upstream/knulli-linux
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y genimage mtools dosfstools device-tree-compiler gdisk \
+            qemu-user qemu-system-arm libssl-dev
+
+      - name: Fetch Buildroot
+        run: |
+          git clone --depth 1 --branch "$BUILDROOT_TAG" \
+            https://github.com/buildroot/buildroot "$HOME/buildroot"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/br-dl
+            ~/br-ccache
+          key: br-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
+          restore-keys: br-${{ env.BUILDROOT_TAG }}-
+
+      - name: Build the root filesystem
+        run: |
+          set -o pipefail
+          export RETRO_KNULLI_DIR="$PWD/upstream/knulli-linux"
+          export BR2_DL_DIR="$HOME/br-dl" BR2_CCACHE_DIR="$HOME/br-ccache"
+          make -C "$HOME/buildroot" O="$HOME/out" BR2_EXTERNAL="$PWD/retrolinux2/external" \
+            retrolinux2_rg35xxplus_defconfig
+          grep -q '^BR2_PACKAGE_LIBRETRO_PCSX=y' "$HOME/out/.config"
+          grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
+          make -C "$HOME/out" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
+
+      - name: Test emulators with the target binaries
+        run: |
+          set -o pipefail
+          target="$HOME/out/target"
+          python3 retrolinux2/tests/make_test_roms.py "$HOME/roms"
+          sh retrolinux2/tests/emulator-smoke.sh "$target/usr/bin/retrorun" \
+            "$target/usr/lib/libretro" "$HOME/roms" "$HOME/smoke" \
+            qemu-aarch64 -L "$target" 2>&1 | tee "$HOME/test.log"
+
+      - name: Boot the userspace in QEMU
+        run: |
+          set -o pipefail
+          curl -fsSL --retry 3 -o "$HOME/debian-kernel" "$DEBIAN_KERNEL"
+          bash retrolinux2/tests/qemu-boot.sh "$HOME/debian-kernel" \
+            "$HOME/out/images/rootfs.cpio.gz" "$HOME/qemu.log" 2>&1 | tee "$HOME/test.log"
+
+      - name: Assemble and check the SD card image
+        run: |
+          set -o pipefail
+          git init -q "$HOME/tools"
+          git -C "$HOME/tools" fetch -q --depth 1 https://github.com/knulli-cfw/hdzero-goggle-tools.git "$DRAGONSECBOOT_COMMIT"
+          git -C "$HOME/tools" checkout -q FETCH_HEAD
+          make -C "$HOME/tools"
+          bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
+            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist 2>&1 | tee "$HOME/test.log"
+          bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
+            upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
+          ls -l dist
+          echo "::notice title=Image::$(ls -l dist | awk '{print $5, $9}' | tr '\n' ' ')"
+
+      # Logs of hosted runners need a sign-in; annotations are readable by all.
+      - name: Report the failure
+        if: failure()
+        run: |
+          for log in "$HOME/test.log" "$HOME/build.log"; do
+            [ -f "$log" ] || continue
+            text="$(tail -n 40 "$log" | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=$(basename "$log")::$text"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrolinux2-rg35xx-plus
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    needs: image
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: retrolinux2-rg35xx-plus
+          path: dist
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "retrolinux2-${GITHUB_RUN_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Retro Linux 2.0 test image ${GITHUB_RUN_NUMBER}" \
+            --notes "RG35XX Plus only. Built and boot-tested in emulation; not verified on physical hardware."

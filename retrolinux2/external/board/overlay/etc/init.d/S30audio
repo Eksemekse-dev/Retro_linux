@@ -1,0 +1,14 @@
+#!/bin/sh
+# Unmute the speaker path. Control names come from the vendor codec; the full
+# list is written to the log so they can be checked on the device.
+[ "$1" = start ] || exit 0
+amixer scontrols 2>/dev/null | sed -n "s/^Simple mixer control '\(.*\)',\([0-9]*\)$/\1,\2/p" |
+while IFS= read -r control; do
+    case $(echo "$control" | tr '[:upper:]' '[:lower:]') in
+    *digital*) ;; # attenuator on sunxi codecs: leave at the default
+    *lineout*) amixer -q sset "$control" 80% unmute 2>/dev/null ;;
+    *spk* | *speaker* | *headphone* | hp* | dac*) amixer -q sset "$control" unmute 2>/dev/null ;;
+    esac
+done
+amixer scontents > /userdata/logs/audio.log 2>&1
+exit 0

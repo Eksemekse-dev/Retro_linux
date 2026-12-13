@@ -1,3 +1,8 @@
 menu "Retro Linux 2.0"
 source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/retro-ui/Config.in"
+source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/retrorun/Config.in"
+source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/libretro-gambatte/Config.in"
+source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/libretro-fceumm/Config.in"
+source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/libretro-mgba/Config.in"
+source "$BR2_EXTERNAL_RETROLINUX2_PATH/package/libretro-pcsx/Config.in"
 endmenu

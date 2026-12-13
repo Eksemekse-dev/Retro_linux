@@ -30,11 +30,6 @@ grep -q '^name: RETROLINUX2$' "$EXTERNAL/external.desc" \
   || fail "Buildroot external tree name is incorrect"
 grep -q 'BR2_PACKAGE_PYTHON3' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not depend on Python 3"
-grep -q 'BR2_PACKAGE_SDL2' "$EXTERNAL/package/retro-ui/Config.in" \
-  || fail "Frontend package does not select SDL2"
-grep -q 'BR2_PACKAGE_SDL2_TTF' "$EXTERNAL/package/retro-ui/Config.in" \
-  || fail "Frontend package does not select SDL2_ttf"
-
 # Reject an actual dependency declaration, not documentation explaining why
 # python-pygame is intentionally not used.
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
@@ -45,8 +40,19 @@ python3 -m py_compile "$PROJECT/frontend/main.py"
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
 
-grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
-grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
+for script in "$PROJECT"/image/*.sh "$PROJECT"/tests/*.sh "$EXTERNAL"/board/post-build.sh \
+  "$EXTERNAL"/board/overlay/etc/init.d/S* "$EXTERNAL"/board/overlay/usr/sbin/*; do
+  bash -n "$script" || fail "Syntax error in $script"
+done
+for source in "$PROJECT"/frontend/retroui/*.py "$PROJECT"/tests/*.py "$PROJECT"/image/*.py; do
+  python3 -m py_compile "$source" || fail "Syntax error in $source"
+done
+make -C "$PROJECT/retrorun" >/dev/null || fail "retrorun does not compile"
+ui_shots="$(mktemp -d)"
+python3 "$PROJECT/tests/ui_test.py" "$ui_shots" || fail "Launcher UI test failed"
+rm -rf "$ui_shots"
+make -C "$PROJECT/retrorun" clean >/dev/null
+
 grep -q '0755' "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
 
 # Exercise chmod behavior on nested folders without touching the real userdata.
@@ -64,4 +70,4 @@ bash "$PROJECT/scripts/refresh-port-permissions.sh" "$tmp_ports"
 [[ "$(stat -c '%a' "$tmp_ports/category")" == "755" ]] || fail "Nested port directory permissions are incorrect"
 
 echo "Retro Linux 2.0 scaffold validation passed."
-echo "This is static validation only; it does not build or boot firmware."
+echo "The firmware itself is built and boot-tested by retrolinux2-image.yml."

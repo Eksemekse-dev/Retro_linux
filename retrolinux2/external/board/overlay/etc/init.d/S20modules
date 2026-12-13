@@ -1,0 +1,4 @@
+#!/bin/sh
+[ "$1" = start ] || exit 0
+[ "$(uname -r)" = 4.9.170 ] && insmod /lib/modules/4.9.170/8821cs.ko
+exit 0

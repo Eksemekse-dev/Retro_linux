@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBRETRO_PCSX
+	bool "libretro-pcsx"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  PlayStation libretro core.
+
+	  https://github.com/libretro/pcsx_rearmed

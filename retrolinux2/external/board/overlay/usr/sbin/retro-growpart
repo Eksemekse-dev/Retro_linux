@@ -1,0 +1,15 @@
+#!/bin/sh
+# Extend the last GPT partition (number 4, userdata) to the end of the card.
+# Usage: retro-growpart DISK   (block device, or an image file in tests)
+set -eu
+disk=$1
+info=$(sgdisk -i 4 "$disk")
+start=$(echo "$info" | awk '/^First sector:/ {print $3}')
+name=$(echo "$info" | sed -n "s/^Partition name: '\(.*\)'/\1/p")
+type=$(echo "$info" | awk '/^Partition GUID code:/ {print $4}')
+guid=$(echo "$info" | awk '/^Partition unique GUID:/ {print $4}')
+[ -n "$start" ] && [ "$name" = userdata ] || { echo "partition 4 is not userdata" >&2; exit 1; }
+# Keep the partition table where the H700 layout put it; only its backup copy
+# moves to the real end of the card.
+sgdisk -e "$disk"
+sgdisk -a 2048 -d 4 -n "4:$start:0" -c "4:$name" -t "4:$type" -u "4:$guid" "$disk"

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Wi-Fi from wifi.txt (ssid=... and psk=... lines), on the FAT partition or in
+# /userdata/config.
+log=/userdata/logs/wifi.log
+
+value() { sed -n "s/^[[:space:]]*$1=//p" "$2" | tr -d '\r' | head -n 1; }
+
+stop() {
+    killall wpa_supplicant udhcpc 2>/dev/null
+}
+
+start() {
+    for file in /userdata/config/wifi.txt /boot/wifi.txt; do
+        [ -f "$file" ] && break
+    done
+    [ -f "$file" ] || { echo "no wifi.txt"; return 0; }
+    ssid=$(value ssid "$file")
+    psk=$(value psk "$file")
+    [ -n "$ssid" ] || { echo "no ssid in $file"; return 0; }
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        [ -e /sys/class/net/wlan0 ] && break
+        sleep 1
+    done
+    [ -e /sys/class/net/wlan0 ] || { echo "no wlan0 interface"; return 1; }
+    (
+        umask 077
+        if [ -n "$psk" ]; then
+            wpa_passphrase "$ssid" "$psk" | grep -v '#psk=' > /run/wpa.conf
+        else
+            printf 'network={\n\tssid="%s"\n\tkey_mgmt=NONE\n}\n' "$ssid" > /run/wpa.conf
+        fi
+    )
+    wpa_supplicant -B -i wlan0 -D nl80211 -c /run/wpa.conf || return 1
+    udhcpc -i wlan0 -t 15 -b -x hostname:retrolinux
+    (ntpd -q -n -p pool.ntp.org >/dev/null 2>&1 &)
+    echo "connecting to $ssid"
+}
+
+case "$1" in
+start) start > "$log" 2>&1 & ;;
+stop) stop ;;
+restart)
+    stop
+    sleep 1
+    start > "$log" 2>&1
+    ;;
+esac
+exit 0

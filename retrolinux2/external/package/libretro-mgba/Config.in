@@ -1,0 +1,6 @@
+config BR2_PACKAGE_LIBRETRO_MGBA
+	bool "libretro-mgba"
+	help
+	  Game Boy Advance libretro core.
+
+	  https://github.com/libretro/mgba

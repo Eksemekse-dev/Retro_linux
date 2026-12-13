@@ -1,65 +1,43 @@
 #!/usr/bin/env python3
-"""Retro Linux 2.0 frontend bootstrap.
-
-Source scaffold only. Hardware audio, display and controller mappings must
-be validated on the RG35XX Plus before this becomes the production launcher.
-"""
-
+"""Retro Linux 2.0 launcher entry point."""
 from __future__ import annotations
 
-import ctypes
-import ctypes.util
+import argparse
+import signal
 import sys
+from pathlib import Path
 
+# Installed layout: /usr/bin/retro-ui plus /usr/lib/retroui/retroui/.
+for candidate in (Path(__file__).resolve().parent, Path("/usr/lib/retroui")):
+    if (candidate / "retroui").is_dir():
+        sys.path.insert(0, str(candidate))
+        break
 
-SDL_INIT_AUDIO = 0x00000010
-SDL_INIT_VIDEO = 0x00000020
-SDL_INIT_GAMECONTROLLER = 0x00002000
-
-
-def load_library(name: str) -> ctypes.CDLL:
-    path = ctypes.util.find_library(name)
-    if not path:
-        raise RuntimeError(f"Required system library not found: {name}")
-    return ctypes.CDLL(path)
+from retroui import device, paths  # noqa: E402
+from retroui.app import App  # noqa: E402
+from retroui.inputs import Input  # noqa: E402
+from retroui.screen import Screen  # noqa: E402
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--selftest", action="store_true", help="draw one frame and exit")
+    options = parser.parse_args()
+
+    screen = Screen(paths.FRAMEBUFFER)
+    inputs = Input()
+    app = App(screen, inputs)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
-        sdl = load_library("SDL2")
-    except RuntimeError as exc:
-        print(f"Retro Linux 2.0: {exc}", file=sys.stderr)
-        return 1
-
-    sdl.SDL_Init.argtypes = [ctypes.c_uint32]
-    sdl.SDL_Init.restype = ctypes.c_int
-    sdl.SDL_GetError.restype = ctypes.c_char_p
-    sdl.SDL_Quit.argtypes = []
-    sdl.SDL_NumJoysticks.argtypes = []
-    sdl.SDL_NumJoysticks.restype = ctypes.c_int
-    sdl.SDL_IsGameController.argtypes = [ctypes.c_int]
-    sdl.SDL_IsGameController.restype = ctypes.c_int
-
-    requested = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER
-    if sdl.SDL_Init(requested) != 0:
-        error = sdl.SDL_GetError()
-        message = error.decode("utf-8", "replace") if error else "unknown SDL2 error"
-        print(f"Retro Linux 2.0: SDL2 initialization failed: {message}", file=sys.stderr)
-        return 1
-
-    try:
-        joystick_count = sdl.SDL_NumJoysticks()
-        controller_count = sum(
-            1 for index in range(max(0, joystick_count))
-            if sdl.SDL_IsGameController(index)
-        )
-        print("Retro Linux 2.0 SDL2 runtime initialized.")
-        print(f"Detected joystick devices: {joystick_count}")
-        print(f"Recognized game controllers: {controller_count}")
-        print("Audio subsystem initialized; physical speaker output is not yet verified.")
+        if options.selftest:
+            app.draw_list("Retro Linux", [], 0, ("selftest",))
+            print("retro-ui selftest ok")
+        else:
+            device.set_brightness(app.settings["brightness"])
+            app.home()
     finally:
-        sdl.SDL_Quit()
-
+        inputs.close()
+        screen.close()
     return 0
 
 

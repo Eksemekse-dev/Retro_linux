@@ -1,0 +1,19 @@
+#!/bin/sh
+# Copy diagnostics to the FAT partition, readable on any PC.
+mountpoint -q /boot || exit 0
+mount -o remount,rw /boot || exit 0
+{
+    date
+    uname -a
+    cat /proc/cmdline
+    ls -l /dev/fb* /dev/disp /dev/input /dev/snd 2>&1
+    cat /proc/bus/input/devices 2>/dev/null
+    for log in /userdata/logs/*.log*; do
+        echo "==== $log"
+        tail -n 200 "$log"
+    done
+    echo "==== dmesg"
+    dmesg
+} > /boot/retro-boot.log 2>&1
+sync
+mount -o remount,ro /boot

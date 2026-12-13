@@ -1,0 +1,77 @@
+"""ROM and port discovery."""
+from __future__ import annotations
+
+import configparser
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import paths
+
+
+@dataclass(frozen=True)
+class System:
+    ident: str
+    name: str
+    core: str
+    extensions: tuple
+    zipped: bool = True  # .zip archives are unpacked before launch
+
+
+SYSTEMS = (
+    System("nes", "Nintendo (NES)", "fceumm_libretro.so", (".nes", ".unf", ".unif")),
+    System("gb", "Game Boy", "gambatte_libretro.so", (".gb",)),
+    System("gbc", "Game Boy Color", "gambatte_libretro.so", (".gbc",)),
+    System("gba", "Game Boy Advance", "mgba_libretro.so", (".gba",)),
+    System("psx", "PlayStation", "pcsx_rearmed_libretro.so",
+           (".cue", ".chd", ".pbp", ".m3u", ".iso"), zipped=False),
+)
+
+
+@dataclass(frozen=True)
+class Entry:
+    name: str
+    path: Path
+    info: str = ""
+    runtime: str = "host"
+
+
+def rom_dirs(system: System) -> list:
+    return [paths.ROMS / system.ident, paths.SD2 / "roms" / system.ident,
+            paths.SD2 / system.ident]
+
+
+def games(system: System) -> list:
+    wanted = system.extensions + ((".zip",) if system.zipped else ())
+    found = {}
+    for root in rom_dirs(system):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix.lower() in wanted and not path.name.startswith(".") and path.is_file():
+                found[path] = Entry(path.stem, path)
+    return sorted(found.values(), key=lambda e: e.name.lower())
+
+
+def ports() -> list:
+    """Every *.sh below the ports directories (the chroot tree is skipped)."""
+    result = []
+    for root in (paths.PORTS, paths.SD2 / "ports"):
+        if not root.is_dir():
+            continue
+        for script in root.rglob("*.sh"):
+            relative = script.relative_to(root)
+            if relative.parts[0] == "chroot" or script.is_symlink() or not script.is_file():
+                continue
+            name = str(relative.with_suffix(""))
+            info, runtime = str(script.parent), "host"
+            meta = configparser.ConfigParser(interpolation=None)
+            try:
+                meta.read(script.parent / "port.ini", encoding="utf-8")
+                if meta.get("port", "entry", fallback="") == script.name:
+                    name = meta.get("port", "name", fallback=name)
+                    info = meta.get("port", "description", fallback=info)
+                    runtime = meta.get("port", "runtime", fallback=runtime)
+            except (OSError, UnicodeError, configparser.Error):
+                pass
+            result.append(Entry(name, script, info, runtime))
+    return sorted(result, key=lambda e: e.name.lower())
