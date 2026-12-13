@@ -60,7 +60,7 @@ class App:
         event = device.usb_internet_event()
         if event and event != self._usb_event_seen:
             self._usb_event_seen = event
-            if event == "connected":
+            if event.split(":", 1)[0] == "connected":
                 self._usb_notice = "USB Internet: połączono z internetem"
             else:
                 self._usb_notice = "USB Internet: brak internetu — sprawdź ICS w Windows"
