@@ -43,9 +43,13 @@ The RG35XX Plus image is not a generic ARM64 root filesystem. The pinned board p
 - Generated rg35xx-plus_boot_package.fex, packed with Allwinner dragonsecboot
 - board/allwinner/h700/rg35xx-plus/genimage.cfg, which fixes raw partition offsets and the exact device-specific boot-package filename.
 
+The raw partitions/boot.img has Android boot-image magic (ANDROID!). Its pinned header reports a 2,048-byte page size, board name sun50i_arm64, kernel size 18,067,464 bytes and ramdisk size 3,312,877 bytes. Those sizes exactly match the separate boot.img-zImage and boot.img-ramdisk.gz components under package/boot/uboot-h700/rg35xx-plus/boot/. The validator extracts the embedded payload ranges and compares their bytes with those component files.
+
+The Android boot header's command line includes root=/dev/mmcblk0p3 and init=/sbin/init. This is a critical integration constraint: a new root filesystem and partition layout must preserve or deliberately replace the kernel command line and init path. The current pinned boot.img is a reference artifact containing the reference kernel and ramdisk; it must not be copied unchanged into a custom image and assumed to boot the Retro Linux rootfs.
+
 The KNULLI H700 package declares host-dtc and host-allwinner-utils as build dependencies. The latter supplies dragonsecboot and u_boot_env_gen. The package compiles the Plus DTS to DTB and packs the boot package. These inputs and tools must remain pinned and be included in the independent build deliberately.
 
-The Plus profile also contains a separate package/boot/uboot-h700/rg35xx-plus/boot/ set of boot-image component files. Do not assume these files are interchangeable with the raw board/.../partitions/boot.img; the image-generation role of each component must be traced before changing or regenerating it.
+The Plus profile also contains a separate package/boot/uboot-h700/rg35xx-plus/boot/ set of boot-image component files. These are the kernel and ramdisk payloads embedded in the Android boot image, not interchangeable with the raw board partition itself.
 
 Do not replace the board's raw partitions with generic U-Boot, a generic H616 device tree, or a guessed partition table. Keep the thermal, regulator and board-specific settings from the validated H700 kernel/device-tree baseline.
 
@@ -86,7 +90,7 @@ A release must clearly say untested on hardware until a physical RG35XX Plus con
 ## Current blockers
 
 - There is not yet a validated independent RG35XX Plus defconfig.
-- The relationship between the raw partitions/boot.img, the separate boot-image component files and the kernel/initramfs build output must be traced before writing the post-image integration.
+- The Android boot image must be regenerated with the Retro Linux kernel and a purpose-built initramfs; the KNULLI ramdisk and root=/dev/mmcblk0p3 command line cannot be reused blindly.
 - The independent Retro Linux post-image script and final GPT image have not been implemented.
 - The exact speaker codec/amplifier path and physical gamepad mapping still need hardware verification.
 - Therefore, no flashable IMG should be generated or advertised yet.
