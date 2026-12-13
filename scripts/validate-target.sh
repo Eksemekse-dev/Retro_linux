@@ -27,6 +27,8 @@ POST_IMAGE="$UPSTREAM/board/scripts/post-image-script.sh"
 
 grep -q 'allwinner/h700/rg35xx-plus' "$SYSTEM_CONFIG" \
   || fail "RG35XX Plus is not listed in the H700 image target configuration"
+grep -Eq 'default "[^"]*allwinner/h700/rg35xx-plus[^"]*"[[:space:]]*if BR2_PACKAGE_BATOCERA_TARGET_H700' "$SYSTEM_CONFIG" \
+  || fail "H700 Kconfig default does not select the RG35XX Plus image target"
 grep -Eq 'UBOOT_H700_DEVICES[[:space:]]*=[[:space:]]*.*rg35xx-plus' "$UBOOT_MK" \
   || fail "RG35XX Plus is not included in the H700 boot-package build list"
 grep -q 'for KNULLI_PATHSUBTARGET in ${KNULLI_IMAGES_TARGETS}' "$POST_IMAGE" \
