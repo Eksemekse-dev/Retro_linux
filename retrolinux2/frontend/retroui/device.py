@@ -48,7 +48,7 @@ def volume() -> int:
 
 def set_volume(value: int) -> None:
     _atomic_write(paths.VOLUME, f"{max(0, min(100, value))}\n")
-    try:  # the games run as an unprivileged user and update this file too
+    try:
         os.chmod(paths.VOLUME, 0o666)
     except OSError:
         pass
@@ -96,34 +96,56 @@ def address() -> str:
         return "—"
 
 
+def usb_internet_event() -> str:
+    """Read the latest USB tethering transition written by the root watcher."""
+    try:
+        return Path("/run/usb-internet-event").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def usb_internet_status() -> str:
+    try:
+        return Path("/run/usb-internet-status").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
+
+
 def network_status() -> str:
-    """Return a truthful USB-iPhone/Wi-Fi internet status for the top bar."""
+    """Show the active internet route without mistaking a USB link for internet."""
     iphone = False
+    usb = False
     try:
         for entry in Path("/sys/class/net").iterdir():
             if entry.name == "lo":
                 continue
             driver = entry / "device" / "driver"
             try:
-                if driver.resolve().name == "ipheth":
-                    iphone = True
-                    break
+                driver_name = driver.resolve().name
             except OSError:
-                continue
+                driver_name = ""
+            if driver_name == "ipheth":
+                iphone = True
+            if entry.name == "usb0" or "rndis" in driver_name:
+                usb = True
     except OSError:
         pass
 
+    route_device = ""
     try:
         route = subprocess.run(
             ["ip", "-4", "route", "get", "1.1.1.1"],
             capture_output=True, text=True, timeout=2
         )
-        has_route = route.returncode == 0 and "dev " in route.stdout
+        if route.returncode == 0:
+            fields = route.stdout.split()
+            if "dev" in fields:
+                route_device = fields[fields.index("dev") + 1]
     except (OSError, subprocess.SubprocessError):
-        has_route = False
+        pass
 
     online = False
-    if has_route:
+    if route_device:
         import socket
         try:
             with socket.create_connection(("1.1.1.1", 53), timeout=1.0):
@@ -131,6 +153,8 @@ def network_status() -> str:
         except OSError:
             online = False
 
+    if route_device == "usb0" or (usb and online):
+        return "USB • Internet" if online else "USB • offline"
     if iphone:
         return "iPhone • Internet" if online else "iPhone • offline"
     if online:
