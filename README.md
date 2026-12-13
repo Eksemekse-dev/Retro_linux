@@ -21,7 +21,7 @@ The upstream profile is maintained by KNULLI. Retro_linux-specific changes shoul
 
 Builds must use the KNULLI Buildroot environment and the matching H700 `rg35xx-plus` device configuration. Do not substitute the generic RG35XX, RG35XX-H, or RG35XX-SP profiles.
 
-See the [KNULLI documentation](https://knulli.org/) and upstream build instructions before building or flashing an image.
+See [docs/building.md](docs/building.md) for the verified H700 build command, target checks, and the current device-profile caveat. Read the [KNULLI documentation](https://knulli.org/) before building or flashing an image.
 
 ## Safety and performance
 
