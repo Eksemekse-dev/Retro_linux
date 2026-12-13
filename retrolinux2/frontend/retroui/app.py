@@ -115,7 +115,7 @@ class App:
                 items = build()
                 index = max(0, min(index, len(items) - 1))
                 self.draw_list(title() if callable(title) else title, items, index, empty)
-            pressed = self.input.poll(1.0 if self._usb_notice else 15.0)
+            pressed = self.input.poll(1.0)
             redraw = True
             for button in pressed:
                 if button == "b" and not root:
@@ -322,7 +322,7 @@ class App:
         self.message(self.t("about"), [
             "Retro Linux " + __version__, "Anbernic RG35XX Plus (H700)",
             f"Linux {uname.release} {uname.machine}", f"{self.t('address')}: {device.address()}",
-            f"/userdata: {free} GB"])
+            f"/userdata: {free}"])
 
     def power(self) -> None:
         def build():
