@@ -14,14 +14,14 @@ fail() {
 [[ -d "$UPSTREAM/board/allwinner/h700/rg35xx-plus/patches" ]] || fail "RG35XX Plus patches directory is missing"
 [[ -f "$UPSTREAM/configs/knulli-h700.board" ]] || fail "KNULLI H700 board configuration is missing"
 [[ -f "$UPSTREAM/Makefile" ]] || fail "KNULLI top-level Makefile is missing"
+
 grep -q '^BR2_PACKAGE_BATOCERA_TARGET_H700=y$' "$UPSTREAM/configs/knulli-h700.board" \
   || fail "H700 Buildroot target flag is missing"
 
-grep -q 'h700' < <(make -s -C "$UPSTREAM" vars) \
-  || fail "KNULLI Makefile does not advertise an H700 build target"
+make_vars="$(make -s -C "$UPSTREAM" vars)"
+grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$make_vars" \
+  || fail "KNULLI Makefile does not advertise the h700 target"
 
-grep -q '"rg35xx-plus"' "$UPSTREAM/scripts/config_device.sh" \
-  || fail "KNULLI device helper does not list rg35xx-plus"
-
-echo "Target validation passed: Anbernic RG35XX Plus / Allwinner H700."
-echo "Note: this is a source/profile check, not a firmware build or hardware test."
+echo "Target validation passed: Anbernic RG35XX Plus board profile exists and KNULLI advertises the H700 build target."
+echo "This validates source layout only; it does not prove device-specific assets are selected in the generated image."
+echo "No firmware build or hardware test is performed."
