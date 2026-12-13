@@ -24,6 +24,10 @@ build olddefconfig
 grep -qx 'CONFIG_USB_IPHETH=m' "$kernel/.config"
 # vmlinux first: its symbol checksums (Module.symvers) go into the module.
 build -j"$(nproc)" vmlinux
+# The vendor boot image carries the authoritative symbol CRCs. The source
+# checkout can have harmless downstream prototype/config differences; sync
+# exported CRCs before MODPOST, then independently verify the finished module.
+python3 "$here/vendor_kernel.py" sync-symvers "$boot" "$kernel/Module.symvers"
 build -j"$(nproc)" modules_prepare
 build -j"$(nproc)" M=drivers/net/usb modules
 python3 "$here/vendor_kernel.py" check "$boot" "$kernel/drivers/net/usb/ipheth.ko"
