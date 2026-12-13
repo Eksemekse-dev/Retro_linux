@@ -4,7 +4,7 @@
 # Needs: dtc, genimage, mkfs.vfat, mcopy, mke2fs.
 set -euo pipefail
 
-[[ $# -eq 4 ]] || { sed -n '2,4p' "$0" >&2; exit 2; }
+[[ $# -ge 4 && $# -le 5 ]] || { sed -n '2,4p' "$0" >&2; echo "Optional fifth argument: rebuilt boot.img" >&2; exit 2; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="$(dirname "$here")"
 rootfs="$(realpath "$1")"
@@ -22,7 +22,10 @@ mkdir -p "$input/files/boot" "$input/files/import/roms" "$root/userdata" "$work/
 # 1. Boot chain: vendor boot0, kernel+initramfs and U-Boot environment as they
 #    are; the U-Boot package is re-packed from the pinned parts.
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
-cp "$board/boot0.img" "$board/boot.img" "$board/env.img" "$input/"
+boot_img="${5:-$board/boot.img}"
+[[ -s "$boot_img" ]] || { echo "Missing boot image: $boot_img" >&2; exit 1; }
+cp "$board/boot0.img" "$board/env.img" "$input/"
+cp "$boot_img" "$input/boot.img"
 cp "$knulli/package/boot/uboot-h700/rg35xx-plus/boot_package/"* "$work/package/"
 (
     cd "$work/package"
