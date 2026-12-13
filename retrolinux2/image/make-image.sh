@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Assemble the SD card image for the RG35XX Plus.
 # Usage: make-image.sh ROOTFS.squashfs KNULLI_DIR DRAGONSECBOOT OUTPUT_DIR
-# Needs: dtc, genimage, mkfs.vfat, mcopy, mke2fs.
+# Needs: dtc, genimage, mkfs.vfat, mtools, mke2fs.
 set -euo pipefail
 
-[[ $# -ge 4 && $# -le 5 ]] || { sed -n '2,4p' "$0" >&2; echo "Optional fifth argument: ipheth.ko" >&2; exit 2; }
+[[ $# -eq 4 ]] || { sed -n '2,4p' "$0" >&2; exit 2; }
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="$(dirname "$here")"
 rootfs="$(realpath "$1")"
@@ -22,7 +22,7 @@ mkdir -p "$input/files/boot" "$input/files/import/roms" "$root/userdata" "$work/
 # 1. Boot chain: vendor boot0, kernel+initramfs and U-Boot environment as they
 #    are; the U-Boot package is re-packed from the pinned parts.
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
-# The vendor kernel must stay: it carries the gamepad driver changes that the
+# Keep the vendor kernel: it carries the gamepad driver changes that the
 # public kernel sources lack, so a rebuilt kernel has dead buttons.
 cp "$board/boot0.img" "$board/boot.img" "$board/env.img" "$input/"
 cp "$knulli/package/boot/uboot-h700/rg35xx-plus/boot_package/"* "$work/package/"
@@ -33,14 +33,9 @@ cp "$knulli/package/boot/uboot-h700/rg35xx-plus/boot_package/"* "$work/package/"
 )
 cp "$work/package/boot_package.fex" "$input/"
 
-# 2. FAT partition. The initramfs mounts it and boots /boot/knulli (the name is
-#    fixed inside that vendor initramfs).
+# 2. FAT partition. The initramfs mounts it and boots /boot/knulli.
 cp "$rootfs" "$input/files/boot/knulli"
 echo rg35xx-plus > "$input/files/boot/knulli.board"
-if [[ -n "${5:-}" ]]; then
-    mkdir -p "$input/files/modules"
-    cp "$5" "$input/files/modules/ipheth.ko"
-fi
 python3 "$here/make_bootlogo.py" "$input/files/bootlogo.bmp"
 cp "$here/README.txt" "$here/wifi.txt.example" "$input/files/"
 echo "Put files here: roms/<system>/, bios/, ports/, config/" > "$input/files/import/README.txt"
@@ -54,7 +49,7 @@ chmod +x "$root/userdata/ports/quick-test.sh" "$root/userdata/ports/examples/hel
 # genimage wants every file of the FAT partition listed.
 {
     sed '/@files/,$d' "$here/genimage.cfg"
-    (cd "$input/files" && find . -type f | sed 's|^\./||' | sort) |
+    (cd "$input/files" && find . -type f | sed 's|^./||' | sort) |
         while read -r file; do
             printf '\t\tfile "%s" { image = "files/%s" }\n' "$file" "$file"
         done
