@@ -43,16 +43,16 @@ def symbol_crcs(image):
     data = relocate(image)
 
     def name_at(offset):
-        return data[offset:data.index(b"\\0", offset)].decode()
+        return data[offset:data.index(b"\0", offset)].decode()
 
     def is_entry(offset):
         value, name = struct.unpack_from("<QQ", data, offset)
         name -= BASE
         return (0 <= name < len(data) and value >> 40 == 0xffffff
-                and re.match(rb"[A-Za-z_]\\w*\\0", data[name:name + 80]) is not None)
+                and re.match(rb"[A-Za-z_]\w*\0", data[name:name + 80]) is not None)
 
     ref = -1
-    for match in re.finditer(rb"\\0usb_register_driver\\0", data):
+    for match in re.finditer(rb"\0usb_register_driver\0", data):
         ref = data.find(struct.pack("<Q", BASE + match.start() + 1))
         if ref >= 0:
             break
@@ -83,17 +83,17 @@ def sync_symvers(image_path, symvers_path):
     rows = []
     with open(symvers_path, encoding="utf-8") as stream:
         for line in stream:
-            fields = line.rstrip("\\n").split("\\t")
+            fields = line.rstrip("\n").split("\t")
             if len(fields) >= 2 and fields[1] in vendor:
                 fields[0] = "0x%08x" % vendor[fields[1]]
-            rows.append("\\t".join(fields))
+            rows.append("\t".join(fields))
     with open(symvers_path, "w", encoding="utf-8") as stream:
-        stream.write("\\n".join(rows))
+        stream.write("\n".join(rows) + "\n")
 
 
 def module_versions(path):
     module = open(path, "rb").read()
-    if module[:4] != b"\\x7fELF" or module[4] != 2 or module[5] != 1:
+    if module[:4] != b"\x7fELF" or module[4] != 2 or module[5] != 1:
         raise SystemExit(path + ": expected a little-endian ELF64 module")
     shoff, = struct.unpack_from("<Q", module, 0x28)
     size, count, strings = struct.unpack_from("<HHH", module, 0x3a)
@@ -103,11 +103,11 @@ def module_versions(path):
     names = sections[strings][4]
     for section in sections:
         name_offset = names + section[0]
-        if name_offset < len(module) and module.startswith(b"__versions\\0", name_offset):
+        if name_offset < len(module) and module.startswith(b"__versions\0", name_offset):
             start, length = section[4], section[5]
             if start + length > len(module) or length % 64:
                 raise SystemExit(path + ": invalid __versions section")
-            return {module[o + 8:o + 64].split(b"\\0")[0].decode():
+            return {module[o + 8:o + 64].split(b"\0")[0].decode():
                     struct.unpack_from("<Q", module, o)[0]
                     for o in range(start, start + length, 64)}
     raise SystemExit(path + ": no __versions section")
@@ -116,9 +116,8 @@ def module_versions(path):
 def main():
     if len(sys.argv) < 3 or sys.argv[1] not in ("config", "check", "sync-symvers"):
         raise SystemExit(__doc__)
-    image = load(sys.argv[2])
     if sys.argv[1] == "config":
-        sys.stdout.buffer.write(config(image))
+        sys.stdout.buffer.write(config(load(sys.argv[2])))
         return
     if sys.argv[1] == "sync-symvers":
         if len(sys.argv) != 4:
@@ -127,7 +126,7 @@ def main():
         return
     if len(sys.argv) < 4:
         raise SystemExit("Usage: vendor_kernel.py check BOOT_IMG MODULE...")
-    crcs = symbol_crcs(image)
+    crcs = symbol_crcs(load(sys.argv[2]))
     failed = False
     for path in sys.argv[3:]:
         imports = module_versions(path)
