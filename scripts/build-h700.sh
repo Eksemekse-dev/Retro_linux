@@ -42,6 +42,12 @@ exec "$DOCKER_BIN" "${args[@]}"
 DOCKER_WRAPPER_SCRIPT
 chmod +x "$DOCKER_WRAPPER"
 
+# Build the pinned KNULLI toolchain container locally. The upstream default
+# dependency tries to pull knulli/knulli-build:latest, which is not publicly
+# available to GitHub-hosted runners.
+echo "Building the KNULLI build container from the pinned upstream Dockerfile."
+make -C "$UPSTREAM" build-docker-image BATCH_MODE=1 DOCKER="$DOCKER_WRAPPER" "$@"
+
 bash "$ROOT/scripts/enable-iphone-usb.sh" "$UPSTREAM"
 
 cat <<'NOTICE'
