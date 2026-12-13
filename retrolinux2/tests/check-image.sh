@@ -15,7 +15,7 @@ same_at() {
 sgdisk -v "$disk"
 sgdisk -p "$disk"
 names=$(sgdisk -p "$disk" | awk '/^ +[0-9]+ /{print $NF}' | tr '\n' ' ')
-[[ "$names" == "boot env boot-resource userdata RETROSHARE " ]] || fail "unexpected partitions: $names"
+[[ "$names" == "boot env boot-resource userdata share " ]] || fail "unexpected partitions: $names"
 
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
 same_at 262144 "$board/boot0.img"
