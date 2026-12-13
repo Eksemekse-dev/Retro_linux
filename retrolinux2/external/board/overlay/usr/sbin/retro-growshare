@@ -1,0 +1,18 @@
+#!/bin/sh
+# Grow only the final RETROSHARE GPT partition to the end of the SD card.
+# The Linux userdata partition is deliberately left untouched.
+set -eu
+disk=${1:-/dev/mmcblk0}
+info=$(sgdisk -i 5 "$disk")
+start=$(echo "$info" | awk '/^First sector:/ {print $3}')
+name=$(echo "$info" | sed -n "s/^Partition name: '\(.*\)'/\1/p")
+type=$(echo "$info" | awk '/^Partition GUID code:/ {print $4}')
+[ -n "$start" ] && [ "$name" = RETROSHARE ] || {
+    echo "partition 5 is not RETROSHARE" >&2
+    exit 1
+}
+[ "$type" = 0700 ] || { echo "partition 5 is not Microsoft basic data" >&2; exit 1; }
+# Relocate the backup GPT header, then extend only the final FAT partition.
+sgdisk -e "$disk"
+sgdisk -d 5 -n "5:$start:0" -t 5:0700 -c 5:RETROSHARE "$disk"
+sgdisk -v "$disk"

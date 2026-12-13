@@ -8,14 +8,14 @@ disk="$work/disk.img"
 gzip -dc "$image" > "$disk"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-same_at() { # offset file
+same_at() {
     cmp -n "$(stat -c %s "$2")" "$disk" "$2" "$1" 0 || fail "$2 not found at offset $1"
 }
 
 sgdisk -v "$disk"
 sgdisk -p "$disk"
 names=$(sgdisk -p "$disk" | awk '/^ +[0-9]+ /{print $NF}' | tr '\n' ' ')
-[[ "$names" == "boot env boot-resource userdata " ]] || fail "unexpected partitions: $names"
+[[ "$names" == "boot env boot-resource userdata RETROSHARE " ]] || fail "unexpected partitions: $names"
 
 board="$knulli/board/allwinner/h700/rg35xx-plus/partitions"
 same_at 262144 "$board/boot0.img"
@@ -24,24 +24,31 @@ same_at 37748736 "$board/boot.img"
     fail "no boot package at 16793600"
 
 sector() { sgdisk -i "$1" "$disk" | awk "/^$2 sector:/ {print \$3}"; }
-dd if="$disk" of="$work/boot.vfat" bs=512 skip="$(sector 3 First)" \
-    count=$(($(sector 3 Last) - $(sector 3 First) + 1)) status=none
+extract_partition() {
+    local number=$1 output=$2
+    dd if="$disk" of="$output" bs=512 skip="$(sector "$number" First)" \
+        count=$(($(sector "$number" Last) - $(sector "$number" First) + 1)) status=none
+}
+
+extract_partition 3 "$work/boot.vfat"
 mcopy -n -i "$work/boot.vfat" ::boot/knulli "$work/knulli"
 [[ "$(head -c 4 "$work/knulli")" == hsqs ]] || fail "boot/knulli is not a squashfs"
 mdir -i "$work/boot.vfat" ::
 
-# First-boot growth of the data partition, exactly as the console does it.
+# Ensure first-boot expansion touches only the final RETROSHARE partition.
 truncate -s 4G "$disk"
-"$here/external/board/overlay/usr/sbin/retro-growpart" "$disk"
+"$here/external/board/overlay/usr/sbin/retro-growshare" "$disk"
 sgdisk -v "$disk"
-(($(sector 4 Last) > 8000000)) || fail "userdata did not grow"
+(($(sector 5 Last) > 8000000)) || fail "RETROSHARE did not grow"
+(($(sector 4 Last) < 8000000)) || fail "Linux userdata unexpectedly grew"
 same_at 262144 "$board/boot0.img"
 same_at 37748736 "$board/boot.img"
-dd if="$disk" of="$work/data.ext4" bs=512 skip="$(sector 4 First)" \
-    count=$(($(sector 4 Last) - $(sector 4 First) + 1)) status=none
-e2fsck -fp "$work/data.ext4" || [[ $? -eq 1 ]]
-resize2fs "$work/data.ext4"
+extract_partition 5 "$work/share.vfat"
+fsck.fat -n "$work/share.vfat"
+mdir -i "$work/share.vfat" ::
+
+extract_partition 4 "$work/data.ext4"
 e2fsck -fn "$work/data.ext4"
 dumpe2fs -h "$work/data.ext4" | grep -E "Filesystem features|Block count"
-rm -f "$disk" "$work/data.ext4" "$work/boot.vfat"
+rm -f "$disk" "$work/data.ext4" "$work/boot.vfat" "$work/share.vfat"
 echo "image check passed"

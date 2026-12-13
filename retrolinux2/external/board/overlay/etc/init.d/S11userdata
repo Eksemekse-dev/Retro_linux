@@ -1,57 +1,102 @@
 #!/bin/sh
-# Grow (first boot), check and mount the data partition; import new files.
+# Prepare userdata and the Windows-readable RETROSHARE volume.
 disk=/dev/mmcblk0
-part=${disk}p4
+data=${disk}p4
+share=${disk}p5
 
-grow() {
-    [ -b "$part" ] && [ ! -e /boot/retro-grown ] || return 0
-    total=$(cat /sys/class/block/mmcblk0/size)
-    end=$(($(cat /sys/class/block/mmcblk0p4/start) + $(cat /sys/class/block/mmcblk0p4/size)))
-    [ $((total - end)) -gt 131072 ] || return 0
-    mount -o remount,rw /boot || return 0
-    # The marker is written first: never try (and reboot) a second time.
-    : > /boot/retro-grown
+progress() {
+    label="$1"
+    percent="$2"
+    filled=$((percent / 10))
+    bar=""
+    i=0
+    while [ "$i" -lt 10 ]; do
+        if [ "$i" -lt "$filled" ]; then bar="${bar}#"; else bar="${bar}-"; fi
+        i=$((i + 1))
+    done
+    printf '\r[%-10s] %3s%%  %s\n' "$bar" "$percent" "$label" >/dev/console 2>/dev/null
+}
+
+grow_share() {
+    [ -b "$share" ] && [ ! -e /boot/retro-share-grown ] || return 0
+    total=$(cat /sys/class/block/mmcblk0/size 2>/dev/null || echo 0)
+    start=$(cat /sys/class/block/mmcblk0p5/start 2>/dev/null || echo 0)
+    size=$(cat /sys/class/block/mmcblk0p5/size 2>/dev/null || echo 0)
+    end=$((start + size))
+    [ "$total" -gt 0 ] && [ $((total - end)) -gt 131072 ] || return 0
+    mount -o remount,rw /boot 2>/dev/null || return 0
+    : > /boot/retro-share-grown
     sync
-    if retro-growpart "$disk" > /boot/retro-grow.log 2>&1; then
+    if retro-growshare "$disk" > /boot/retro-share-grow.log 2>&1; then
         sync
+        progress "Expanding RETROSHARE; rebooting" 15
         reboot -f
     fi
-    mount -o remount,ro /boot
+    mount -o remount,ro /boot 2>/dev/null || true
 }
 
 case "$1" in
 start)
-    grow
-    if [ -b "$part" ]; then
-        e2fsck -p "$part"
-        resize2fs "$part" 2>/dev/null || { e2fsck -fp "$part"; resize2fs "$part"; }
-        mount -t ext4 -o noatime "$part" /userdata || echo "userdata mount failed"
+    progress "Checking SD card partitions" 10
+    grow_share
+
+    progress "Mounting Linux data" 25
+    if [ -b "$data" ]; then
+        e2fsck -p "$data"
+        resize2fs "$data" 2>/dev/null || { e2fsck -fp "$data"; resize2fs "$data"; }
+        mount -t ext4 -o noatime "$data" /userdata || echo "userdata mount failed"
     fi
-    # Without a data partition (tests) /userdata simply lives in memory.
     cd /userdata || exit 1
     mkdir -p bios config logs ports saves states home apps
     for system in nes gb gbc gba psx; do mkdir -p "roms/$system"; done
-    [ -e config/volume ] || echo 70 > config/volume
-    chmod 0666 config/volume
-    # Files dropped on the FAT partition from a PC.
-    [ -d /boot/import ] && cp -rn /boot/import/. /userdata/ 2>/dev/null
-    retro-refresh-ports /userdata/ports >/dev/null
-    chown -R retro:retro home ports
 
-    # Second card slot: ROMs can live on an ordinary FAT32/exFAT card.
+    progress "Mounting RETROSHARE" 45
+    mkdir -p /share
+    if [ -b "$share" ]; then
+        mount -t vfat -o rw,noatime,utf8,umask=0022 "$share" /share 2>/dev/null || true
+    fi
+    if mountpoint -q /share; then
+        mkdir -p /share/roms /share/logs /share/bios /share/config /share/ports
+        # Keep existing application paths while storing shared files on FAT32.
+        if [ -d /userdata/roms ] && [ ! -L /userdata/roms ]; then
+            cp -rn /userdata/roms/. /share/roms/ 2>/dev/null || true
+            rm -rf /userdata/roms
+        fi
+        ln -sfn /share/roms /userdata/roms
+        if [ -d /userdata/logs ] && [ ! -L /userdata/logs ]; then
+            cp -rn /userdata/logs/. /share/logs/ 2>/dev/null || true
+            rm -rf /userdata/logs
+        fi
+        ln -sfn /share/logs /userdata/logs
+        ln -sfn /share/bios /userdata/bios
+        ln -sfn /share/config /userdata/config
+        ln -sfn /share/ports /userdata/ports
+        echo "RETROSHARE mounted at /share" > /share/logs/storage.log
+    fi
+    [ -e config/volume ] || echo 70 > config/volume
+    chmod 0666 config/volume 2>/dev/null || true
+
+    progress "Importing files from RETROBOOT" 65
+    [ -d /boot/import ] && cp -rn /boot/import/. /userdata/ 2>/dev/null || true
+    retro-refresh-ports /userdata/ports >/dev/null 2>&1 || true
+    chown -R retro:retro /userdata/home /userdata/ports 2>/dev/null || true
+
+    progress "Checking optional second SD card" 80
     if [ -b /dev/mmcblk1 ]; then
         card=/dev/mmcblk1p1
         [ -b "$card" ] || card=/dev/mmcblk1
         options=ro,noatime,nosuid,nodev,umask=022
         mount -t vfat -o "$options,utf8" "$card" /media/sd2 2>/dev/null ||
             mount -t exfat -o "$options" "$card" /media/sd2 2>/dev/null ||
-            mount -t ext4 -o ro,noatime,nosuid,nodev "$card" /media/sd2 2>/dev/null
+            mount -t ext4 -o ro,noatime,nosuid,nodev "$card" /media/sd2 2>/dev/null || true
     fi
+    progress "Storage ready; starting Retro Linux" 100
     ;;
 stop)
     sync
-    umount /media/sd2 2>/dev/null
-    umount /userdata 2>/dev/null
+    umount /media/sd2 2>/dev/null || true
+    umount /share 2>/dev/null || true
+    umount /userdata 2>/dev/null || true
     ;;
 esac
 exit 0
