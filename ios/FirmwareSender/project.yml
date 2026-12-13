@@ -1,0 +1,25 @@
+name: RetroLinuxFirmwareSender
+options:
+  bundleIdPrefix: pl.retrolinux
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+targets:
+  RetroLinuxFirmwareSender:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pl.retrolinux.firmware-sender
+        PRODUCT_NAME: Retro Linux Firmware Sender
+        INFOPLIST_KEY_CFBundleDisplayName: Retro Linux
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO

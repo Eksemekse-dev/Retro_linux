@@ -1,0 +1,65 @@
+name: Build iOS firmware sender
+
+on:
+  push:
+    branches: [main, retrolinux2-bootable]
+    paths:
+      - "ios/FirmwareSender/**"
+      - ".github/workflows/ios-firmware-sender.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-firmware-sender-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/FirmwareSender
+        run: xcodegen generate
+
+      - name: Build unsigned iOS application
+        working-directory: ios/FirmwareSender
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RetroLinuxFirmwareSender.xcodeproj \
+            -scheme RetroLinuxFirmwareSender \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/RetroLinuxFirmwareSender.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/RetroLinux-Firmware-Sender-unsigned.ipa" Payload)
+          shasum -a 256 RetroLinux-Firmware-Sender-unsigned.ipa > RetroLinux-Firmware-Sender-unsigned.ipa.sha256
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: retro-linux-ios-firmware-sender-unsigned
+          path: |
+            RetroLinux-Firmware-Sender-unsigned.ipa
+            RetroLinux-Firmware-Sender-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
