@@ -18,7 +18,10 @@ for file in \
   "$EXTERNAL/Config.in" \
   "$EXTERNAL/package/retro-ui/Config.in" \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
-  "$PROJECT/frontend/main.py"; do
+  "$PROJECT/frontend/main.py" \
+  "$PROJECT/ports/README.md" \
+  "$PROJECT/ports/examples/hello/run.sh" \
+  "$PROJECT/ports/examples/hello/port.ini"; do
   [[ -s "$file" ]] || fail "Required Retro Linux 2.0 file is missing or empty: $file"
 done
 
@@ -36,5 +39,10 @@ if grep -Rqi 'python-pygame\|BR2_PACKAGE_PYTHON_PYGAME' "$PROJECT"; then
 fi
 
 python3 -m py_compile "$PROJECT/frontend/main.py"
+bash -n "$PROJECT/ports/examples/hello/run.sh"
+grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
+grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
+grep -q 'ports/chroot' "$ROOT/docs/retrolinux2-architecture.md" || fail "Ports compatibility chroot is not documented"
+
 echo "Retro Linux 2.0 scaffold validation passed."
 echo "This is static validation only; it does not build or boot firmware."
