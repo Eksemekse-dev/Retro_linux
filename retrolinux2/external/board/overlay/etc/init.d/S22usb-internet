@@ -1,0 +1,154 @@
+#!/bin/sh
+# Windows 10/11 Internet Connection Sharing over the RG35XX Plus USB-C OTG port.
+# Requires a vendor kernel with USB ConfigFS + RNDIS + an enabled H700 UDC.
+LOG=/userdata/logs/usb-internet.log
+STATUS=/run/usb-internet-status
+EVENT=/run/usb-internet-event
+G=/sys/kernel/config/usb_gadget/retrolinux
+IFACE=usb0
+PID=/run/udhcpc.usb0.pid
+
+log() { mkdir -p /userdata/logs; echo "$(date) $*" >> "$LOG"; }
+status() { echo "$1" > "$STATUS"; chmod 0644 "$STATUS"; }
+event() { echo "$1" > "$EVENT.tmp"; chmod 0644 "$EVENT.tmp"; mv -f "$EVENT.tmp" "$EVENT"; }
+has_address() { ip -4 -o addr show dev "$IFACE" 2>/dev/null | grep -q 'inet '; }
+has_internet() {
+    ip -4 route get 1.1.1.1 2>/dev/null | grep -q "dev $IFACE" || return 1
+    wget -q -T 4 -O /dev/null http://connectivitycheck.gstatic.com/generate_204
+}
+stop_dhcp() {
+    if [ -f "$PID" ]; then kill "$(cat "$PID")" 2>/dev/null; rm -f "$PID"; fi
+    killall udhcpc 2>/dev/null
+}
+
+setup_gadget() {
+    mkdir -p /sys/kernel/config
+    if ! grep -q ' /sys/kernel/config configfs ' /proc/mounts; then
+        mount -t configfs none /sys/kernel/config 2>>"$LOG" || return 1
+    fi
+    [ -d /sys/kernel/config/usb_gadget ] || return 1
+    [ -d /sys/class/udc ] || return 1
+    UDC="$(ls /sys/class/udc 2>/dev/null | head -n 1)"
+    [ -n "$UDC" ] || return 1
+
+    mkdir -p "$G"
+    [ -d "$G/functions/rndis.usb0" ] || mkdir "$G/functions/rndis.usb0" 2>>"$LOG" || return 1
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409"
+    echo 0x1d6b > "$G/idVendor"
+    echo 0x0104 > "$G/idProduct"
+    echo 0x0200 > "$G/bcdUSB"
+    echo 0xEF > "$G/bDeviceClass"
+    echo 0x02 > "$G/bDeviceSubClass"
+    echo 0x01 > "$G/bDeviceProtocol"
+    echo "Retro Linux" > "$G/strings/0x409/manufacturer"
+    echo "RG35XX Plus USB Internet" > "$G/strings/0x409/product"
+    echo "RL2-USB-0001" > "$G/strings/0x409/serialnumber"
+    echo 02:52:4c:32:00:01 > "$G/functions/rndis.usb0/dev_addr"
+    echo 02:52:4c:32:00:02 > "$G/functions/rndis.usb0/host_addr"
+    echo "Windows USB Internet" > "$G/functions/rndis.usb0/interface.rndis"
+    echo 250 > "$G/configs/c.1/MaxPower"
+    echo 0x80 > "$G/configs/c.1/bmAttributes"
+    echo "RNDIS" > "$G/configs/c.1/strings/0x409/configuration"
+    [ -L "$G/configs/c.1/rndis.usb0" ] || ln -s "$G/functions/rndis.usb0" "$G/configs/c.1/rndis.usb0"
+    if [ -d "$G/os_desc" ]; then
+        echo 1 > "$G/os_desc/use" 2>>"$LOG" || true
+        echo 0xcd > "$G/os_desc/b_vendor_code" 2>>"$LOG" || true
+        echo MSFT100 > "$G/os_desc/qw_sign" 2>>"$LOG" || true
+        [ -L "$G/os_desc/c.1" ] || ln -s "$G/configs/c.1" "$G/os_desc/c.1" 2>>"$LOG" || true
+    fi
+    if [ ! -s "$G/UDC" ]; then echo "$UDC" > "$G/UDC" 2>>"$LOG" || return 1; fi
+    log "RNDIS gadget bound to $UDC"
+    return 0
+}
+
+cleanup() {
+    stop_dhcp
+    if [ -d "$G/UDC" ] || [ -f "$G/UDC" ]; then echo "" > "$G/UDC" 2>/dev/null; fi
+}
+watch() {
+    : > "$LOG"
+    status "waiting"
+    if ! setup_gadget; then
+        log "RNDIS/ConfigFS/UDC unavailable in the running vendor kernel"
+        status "unsupported"
+        return 1
+    fi
+
+    seen=0
+    failed_reported=0
+    tries=0
+    while true; do
+        state="$(cat "/sys/class/udc/$UDC/state" 2>/dev/null)"
+        case "$state" in
+            attached|powered|default|addressed|configured|suspended)
+                if [ "$seen" -eq 0 ]; then
+                    seen=1
+                    failed_reported=0
+                    tries=0
+                    status "connecting"
+                    log "USB host detected (UDC state: $state)"
+                fi
+                ip link set "$IFACE" up 2>>"$LOG"
+                if ! has_address; then
+                    udhcpc -i "$IFACE" -q -n -t 2 -T 3 -p "$PID" >>"$LOG" 2>&1
+                fi
+                if has_address; then
+                    if has_internet; then
+                        if [ "$failed_reported" -ne 2 ]; then
+                            event "connected"
+                            log "Windows ICS internet is working: $(ip -4 -o addr show dev "$IFACE" | awk '{print $4}')"
+                        fi
+                        failed_reported=2
+                        status "connected"
+                    else
+                        tries=$((tries + 1))
+                        status "no_internet"
+                        if [ "$tries" -ge 5 ] && [ "$failed_reported" -ne 1 ]; then
+                            event "failed"
+                            failed_reported=1
+                            log "USB link has an address but Windows internet sharing is not reachable"
+                        fi
+                    fi
+                else
+                    tries=$((tries + 1))
+                    if [ "$tries" -ge 5 ] && [ "$failed_reported" -ne 1 ]; then
+                        event "failed"
+                        failed_reported=1
+                        log "No DHCP address. Enable Internet Connection Sharing in Windows."
+                        status "no_dhcp"
+                    fi
+                fi
+                ;;
+            *)
+                if [ "$seen" -eq 1 ]; then
+                    log "USB host disconnected"
+                    stop_dhcp
+                    ip addr flush dev "$IFACE" 2>/dev/null
+                    status "disconnected"
+                fi
+                seen=0
+                tries=0
+                failed_reported=0
+                ;;
+        esac
+        sleep 2
+    done
+}
+
+case "$1" in
+    start)
+        mkdir -p /run /userdata/logs
+        watch </dev/null >/dev/null 2>&1 &
+        echo $! > /run/usb-internet-watch.pid
+        ;;
+    stop)
+        [ -f /run/usb-internet-watch.pid ] && kill "$(cat /run/usb-internet-watch.pid)" 2>/dev/null
+        rm -f /run/usb-internet-watch.pid
+        cleanup
+        status "stopped"
+        ;;
+    status)
+        [ -f "$STATUS" ] && cat "$STATUS" || echo "unknown"
+        ;;
+esac
+exit 0
