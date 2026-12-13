@@ -1,8 +1,9 @@
 # Retro Linux 2.0 (BusyBox init)
+# Ensure mount points exist in the generated initramfs before mounting them.
+::sysinit:/bin/mkdir -p /proc /sys /dev /dev/pts /dev/shm
 ::sysinit:/bin/mountpoint -q /proc || /bin/mount -t proc proc /proc
 ::sysinit:/bin/mountpoint -q /sys || /bin/mount -t sysfs sysfs /sys
 ::sysinit:/bin/mountpoint -q /dev || /bin/mount -t devtmpfs devtmpfs /dev
-::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/hostname -F /etc/hostname
 ::sysinit:/etc/init.d/rcS
@@ -11,5 +12,5 @@
 # Recovery shell on the serial console (UART pads; physical access only).
 ttyS0::askfirst:-/bin/sh
 
-::shutdown:/etc/init.d/rcK
+::shutdown::/etc/init.d/rcK
 ::shutdown:/bin/umount -a -r
