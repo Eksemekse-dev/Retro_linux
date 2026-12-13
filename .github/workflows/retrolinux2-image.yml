@@ -32,8 +32,21 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
+      # Only the RG35XX Plus files, not the whole distribution.
       - name: Fetch the pinned KNULLI reference
-        run: git submodule update --init --depth 1 upstream/knulli-linux
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD:upstream/knulli-linux)"
+          url="$(git config -f .gitmodules submodule.upstream/knulli-linux.url)"
+          git init -q upstream/knulli-linux
+          cd upstream/knulli-linux
+          git remote add origin "$url"
+          git sparse-checkout set board/allwinner/h700/rg35xx-plus \
+            board/allwinner/h700/fsoverlay/lib/modules/4.9.170/kernel/drivers/net/wireless/rtl8821cs \
+            package/boot/uboot-h700/rg35xx-plus
+          git fetch -q --depth 1 --filter=blob:none origin "$commit"
+          git checkout -q FETCH_HEAD
+          echo "KNULLI_COMMIT=$commit" >> "$GITHUB_ENV"
 
       - name: Install host tools
         run: |
@@ -54,13 +67,38 @@ jobs:
           git clone --depth 1 --branch "$BUILDROOT_TAG" \
             https://github.com/buildroot/buildroot "$HOME/buildroot"
 
-      - uses: actions/cache@v4
+      # A finished Buildroot tree (toolchain, Python, emulator cores) is reused
+      # until the package set changes; then only the project's own code rebuilds.
+      # The overlay file list is part of the key, so removed files cannot linger.
+      - name: Compute cache keys
+        id: keys
+        run: |
+          overlay="$(cd retrolinux2/external/board/overlay && find . -type f | sort | sha256sum | cut -c1-16)"
+          echo "overlay=$overlay" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the built system
+        id: system
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/out
+          key: out-v1-${{ env.BUILDROOT_TAG }}-${{ env.KNULLI_COMMIT }}-${{ steps.keys.outputs.overlay }}-${{ hashFiles('retrolinux2/external/configs/**', 'retrolinux2/external/package/**', 'retrolinux2/external/Config.in', 'retrolinux2/external/external.*', 'retrolinux2/external/board/users.txt', 'retrolinux2/external/board/post-build.sh') }}
+
+      - name: Restore downloads and compiler cache
+        if: steps.system.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
         with:
           path: |
             ~/br-dl
             ~/br-ccache
           key: br-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
           restore-keys: br-${{ env.BUILDROOT_TAG }}-
+
+      - name: Restore the built H700 kernel
+        id: kernel
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/h700-boot.img
+          key: kernel-v1-${{ env.BUILDROOT_TAG }}-${{ env.H700_KERNEL_COMMIT }}-${{ env.KNULLI_COMMIT }}-${{ hashFiles('retrolinux2/image/build-h700-kernel.sh') }}
 
       - name: Build the root filesystem
         run: |
@@ -71,9 +109,23 @@ jobs:
             retrolinux2_rg35xxplus_defconfig
           grep -q '^BR2_PACKAGE_LIBRETRO_PCSX=y' "$HOME/out/.config"
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
+          # The project's own programs are always rebuilt from the checkout.
+          if [ '${{ steps.system.outputs.cache-hit }}' = true ]; then
+            rm -rf "$HOME/out/target/usr/lib/retroui"
+            make -C "$HOME/out" retro-ui-dirclean retrorun-dirclean
+          fi
           make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
 
+      # Saved right away, so a later failure or cancellation does not lose it.
+      - name: Save the built system
+        if: steps.system.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/out
+          key: ${{ steps.system.outputs.cache-primary-key }}
+
       - name: Build H700 kernel with iPhone USB tethering
+        if: steps.kernel.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           git init -q "$HOME/kernel"
@@ -87,6 +139,14 @@ jobs:
               "$PWD/upstream/knulli-linux/board/allwinner/h700/linux-sunxi64-legacy.config" \
               "$PWD/upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img" \
               "$HOME/mkbootimg" "$HOME/h700-boot.img"
+
+      - name: Save the built H700 kernel
+        if: steps.kernel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/h700-boot.img
+          key: ${{ steps.kernel.outputs.cache-primary-key }}
+
       - name: Test emulators with the target binaries
         run: |
           set -o pipefail
