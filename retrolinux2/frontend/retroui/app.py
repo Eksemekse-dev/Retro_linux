@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import wave
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 from . import __version__, device, launcher, library, paths
@@ -241,7 +242,7 @@ class App:
 
     def iphone_pair(self) -> None:
         self.message("Sparuj z iPhone", [
-            "Odblokuj iPhone i wlacz Hotspot osobisty.",
+            "Odblokuj iPhone i włącz Hotspot osobisty.",
             "Podlacz go przewodem USB i zaakceptuj „Zaufaj”.",
             "Trwa wykrywanie interfejsu i pobieranie adresu IP..."
         ], wait=False)
@@ -267,12 +268,12 @@ class App:
                                      if len(line.split()) >= 4]
                         details.append("Adres IP: " + (", ".join(addresses) if addresses else "brak"))
                     except (OSError, subprocess.SubprocessError):
-                        details.append("Nie mozna odczytac adresu IP")
+                        details.append("Nie można odczytać adresu IP")
                     break
             if not details:
                 details.append("Nie wykryto interfejsu ipheth.")
         except OSError:
-            details.append("Nie mozna odczytac interfejsow sieciowych.")
+            details.append("Nie można odczytać interfejsów sieciowych.")
 
         details.extend(self.tail(paths.LOGS / "iphone-usb.log", 5))
         details.append("Status: " + device.network_status())
