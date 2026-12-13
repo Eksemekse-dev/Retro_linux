@@ -1,61 +1,107 @@
 #!/bin/sh
-# iPhone USB Personal Hotspot support. Loads ipheth.ko, built for the vendor
-# kernel and stored on the FAT partition.
+# iPhone USB Personal Hotspot.
+#   ipheth.ko  network driver, built for the vendor kernel (on the FAT partition)
+#   usbmuxd    selects the iPhone's USB configuration and pairs ("Trust")
+# A watcher starts DHCP whenever the iPhone's network interface appears.
 LOG=/userdata/logs/iphone-usb.log
+PAIRING=/userdata/lockdown
+WATCH_PID=/run/iphone-watch.pid
 
-start() {
-    mkdir -p /userdata/logs /run
-    {
-        echo "---- iPhone USB tether check: $(date) ----"
-        # The module is built next to the image; the kernel is the vendor one.
-        if [ -f /boot/modules/ipheth.ko ] && ! grep -q '^ipheth ' /proc/modules; then
-            insmod /boot/modules/ipheth.ko 2>&1 || true
+log() { echo "$*" >> "$LOG"; }
+
+apple_present() {
+    for usb in /sys/bus/usb/devices/*; do
+        [ "$(cat "$usb/idVendor" 2>/dev/null)" = "05ac" ] && return 0
+    done
+    return 1
+}
+
+iphone_iface() {
+    for net in /sys/class/net/*; do
+        [ -e "$net/device/driver" ] || continue
+        if [ "$(basename "$(readlink -f "$net/device/driver")")" = "ipheth" ]; then
+            basename "$net"
+            return 0
         fi
+    done
+    return 1
+}
 
-        # Give USB enumeration time after boot. An iPhone should be unlocked,
-        # Personal Hotspot enabled, and the Trust prompt accepted.
-        n=0
-        while [ "$n" -lt 30 ]; do
-            found_apple=0
-            for usb in /sys/bus/usb/devices/*; do
-                [ -r "$usb/idVendor" ] || continue
-                vendor=$(cat "$usb/idVendor" 2>/dev/null)
-                [ "$vendor" = "05ac" ] && found_apple=1
-            done
+address_of() {
+    ip -4 -o addr show dev "$1" 2>/dev/null | awk '{print $4; exit}'
+}
 
-            for net in /sys/class/net/*; do
-                [ -e "$net/device/driver" ] || continue
-                driver=$(basename "$(readlink -f "$net/device/driver")" 2>/dev/null)
-                [ "$driver" = "ipheth" ] || continue
-                iface=$(basename "$net")
-                echo "Apple USB device detected; ipheth interface: $iface"
-                ip link set "$iface" up 2>&1 || true
-                if command -v udhcpc >/dev/null 2>&1; then
-                    udhcpc -i "$iface" -q -t 10 -T 3 -n -x hostname:retrolinux
-                    result=$?
-                    echo "DHCP result: $result"
-                    ip -4 route 2>&1
-                    return "$result"
-                fi
-                echo "ERROR: udhcpc is missing"
-                return 1
-            done
+stop_dhcp() {
+    for pidfile in /run/udhcpc.iphone.*.pid; do
+        [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null
+        rm -f "$pidfile"
+    done
+}
 
-            if [ "$found_apple" -eq 1 ]; then
-                echo "Apple USB device found, but no ipheth network interface."
-                echo "The ipheth.ko module did not load; see dmesg."
+watch() {
+    while true; do
+        if iface=$(iphone_iface); then
+            pidfile="/run/udhcpc.iphone.$iface.pid"
+            if ! { [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }; then
+                log "interface $iface: starting DHCP"
+                ip link set "$iface" up >> "$LOG" 2>&1
+                # -b: keep asking in the background until the iPhone answers.
+                udhcpc -i "$iface" -b -p "$pidfile" -t 5 -T 3 \
+                    -x hostname:retrolinux >> "$LOG" 2>&1
             fi
-            sleep 1
-            n=$((n + 1))
-        done
-        echo "No iPhone tether interface. Check cable, unlock iPhone, enable Personal Hotspot and accept Trust."
-        return 0
-    } >> "$LOG" 2>&1
+        fi
+        sleep 3
+    done
+}
+
+start_services() {
+    mkdir -p /userdata/logs "$PAIRING" /run
+    : > "$LOG"
+    log "---- iPhone USB tethering: $(date) ----"
+    if ! grep -q '^ipheth ' /proc/modules; then
+        insmod /boot/modules/ipheth.ko >> "$LOG" 2>&1
+    fi
+    usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
+    watch </dev/null >/dev/null 2>&1 &
+    echo $! > "$WATCH_PID"
+}
+
+stop_services() {
+    [ -f "$WATCH_PID" ] && kill "$(cat "$WATCH_PID")" 2>/dev/null
+    rm -f "$WATCH_PID"
+    stop_dhcp
+    killall usbmuxd 2>/dev/null
+    # usbmuxd needs a moment to release the device and its pid file.
+    n=0
+    while pidof usbmuxd >/dev/null && [ "$n" -lt 5 ]; do sleep 1; n=$((n + 1)); done
+}
+
+# Wait for the user to unlock the iPhone and tap Trust, then report.
+report() {
+    n=0
+    while [ "$n" -lt 40 ]; do
+        iface=$(iphone_iface) && [ -n "$(address_of "$iface")" ] && break
+        sleep 1
+        n=$((n + 1))
+    done
+    if ! grep -q '^ipheth ' /proc/modules; then
+        log "BŁĄD: sterownik ipheth.ko się nie załadował."
+    elif ! apple_present; then
+        log "Nie widać iPhone'a. Sprawdź kabel i port."
+    elif ! iface=$(iphone_iface); then
+        log "iPhone wykryty, ale bez sieci."
+        log "Odblokuj go i włącz Hotspot osobisty."
+    elif address=$(address_of "$iface") && [ -n "$address" ]; then
+        log "Połączono z iPhonem: $address"
+    else
+        log "Dotknij „Zaufaj” na iPhonie,"
+        log "potem włącz Hotspot osobisty."
+    fi
 }
 
 case "$1" in
-    start) start & ;;
-    restart) start ;;
-    stop) killall udhcpc 2>/dev/null || true ;;
+    start) start_services ;;
+    restart) stop_services; start_services; report ;;
+    stop) stop_services ;;
 esac
 exit 0

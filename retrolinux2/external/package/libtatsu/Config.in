@@ -1,0 +1,6 @@
+config BR2_PACKAGE_LIBTATSU
+	bool "libtatsu"
+	select BR2_PACKAGE_LIBPLIST_LIMD
+	select BR2_PACKAGE_LIBCURL
+	help
+	  Library required by libimobiledevice.

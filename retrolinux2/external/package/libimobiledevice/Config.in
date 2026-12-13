@@ -1,0 +1,7 @@
+config BR2_PACKAGE_LIBIMOBILEDEVICE
+	bool "libimobiledevice"
+	select BR2_PACKAGE_LIBUSBMUXD
+	select BR2_PACKAGE_LIBTATSU
+	select BR2_PACKAGE_OPENSSL
+	help
+	  Talks to iPhones (pairing).

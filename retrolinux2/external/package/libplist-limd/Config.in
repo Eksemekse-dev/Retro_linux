@@ -1,0 +1,4 @@
+config BR2_PACKAGE_LIBPLIST_LIMD
+	bool "libplist-limd"
+	help
+	  libplist 2.7 for the iPhone tools (Buildroot's copy is too old).

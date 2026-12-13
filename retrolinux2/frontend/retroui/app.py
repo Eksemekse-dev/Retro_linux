@@ -243,39 +243,12 @@ class App:
     def iphone_pair(self) -> None:
         self.message("Sparuj z iPhone", [
             "Odblokuj iPhone i włącz Hotspot osobisty.",
-            "Podlacz go przewodem USB i zaakceptuj „Zaufaj”.",
-            "Trwa wykrywanie interfejsu i pobieranie adresu IP..."
+            "Podłącz kabel i dotknij „Zaufaj”.",
+            "Czekam do 40 sekund..."
         ], wait=False)
+        # The init script restarts pairing and ends its log with the verdict.
         device.command("/etc/init.d/S21iphone", "restart")
-
-        details = []
-        try:
-            for entry in Path("/sys/class/net").iterdir():
-                if entry.name == "lo":
-                    continue
-                try:
-                    driver = (entry / "device" / "driver").resolve().name
-                except OSError:
-                    driver = ""
-                if driver == "ipheth":
-                    details.append("Interfejs iPhone: " + entry.name)
-                    try:
-                        result = subprocess.run(
-                            ["ip", "-4", "-o", "addr", "show", "dev", entry.name],
-                            capture_output=True, text=True, timeout=3
-                        )
-                        addresses = [line.split()[3] for line in result.stdout.splitlines()
-                                     if len(line.split()) >= 4]
-                        details.append("Adres IP: " + (", ".join(addresses) if addresses else "brak"))
-                    except (OSError, subprocess.SubprocessError):
-                        details.append("Nie można odczytać adresu IP")
-                    break
-            if not details:
-                details.append("Nie wykryto interfejsu ipheth.")
-        except OSError:
-            details.append("Nie można odczytać interfejsów sieciowych.")
-
-        details.extend(self.tail(paths.LOGS / "iphone-usb.log", 5))
+        details = self.tail(paths.LOGS / "iphone-usb.log", 6)
         details.append("Status: " + device.network_status())
         self.input.drain()
         self.message("Sparuj z iPhone", details)
