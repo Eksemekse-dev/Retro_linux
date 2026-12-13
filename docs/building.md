@@ -6,8 +6,9 @@ The upstream KNULLI repository provides the H700 build target through its top-le
 
 - Build configuration: `configs/knulli-h700.board`
 - Build target: `h700-build`
-- Device profile directory: `board/allwinner/h700/rg35xx-plus`
-- KNULLI build container: defined by the upstream `Dockerfile`
+- RG35XX Plus board profile: `board/allwinner/h700/rg35xx-plus`
+- RG35XX Plus image layout: `board/allwinner/h700/rg35xx-plus/genimage.cfg`
+- RG35XX Plus boot package: `package/boot/uboot-h700/rg35xx-plus`
 
 The H700 board configuration enables `BR2_PACKAGE_BATOCERA_TARGET_H700=y`. The Makefile derives supported build targets from the `configs/knulli-*.board` files.
 
@@ -17,29 +18,37 @@ Use a Linux build host with Docker installed and working. KNULLI's Makefile uses
 
 ## Build command
 
-From the KNULLI source directory:
+From the Retro_linux project root:
 
 ```bash
-make h700-build
+bash scripts/build-h700.sh
 ```
 
-This invokes the upstream H700 Buildroot build. It is an H700 build, not proof that the RG35XX Plus device-specific settings have been applied.
+The wrapper validates the submodule and invokes the upstream `h700-build` target.
 
-## Device-profile status
+## How RG35XX Plus is selected
 
-KNULLI contains the `rg35xx-plus` board directory and its patches/overlays. However, the current upstream `scripts/config_device.sh` references legacy `batocera-h700.board` and package paths, while the current top-level Makefile builds from `configs/knulli-h700.board`. Do not assume that running this helper correctly applies the Plus profile until those paths are reconciled against the current source tree.
+The current upstream KNULLI build is multi-image for H700 devices; there is no separate top-level `rg35xx-plus-build` target. The H700 image list in `package/system/knulli-system/Config.in` includes `allwinner/h700/rg35xx-plus`. The post-image script iterates that list and builds a separate image using each device directory's `create-boot-script.sh` and `genimage.cfg`.
 
-For now, the repository's automated check verifies that the exact Plus profile exists and that the H700 build target is available. It deliberately does not compile, flash, or alter upstream hardware configuration.
+The RG35XX Plus image layout references `h700-boot-packages/rg35xx-plus_boot_package.fex`. The H700 U-Boot package includes `rg35xx-plus` in its supported device list and builds the device-specific boot package.
 
-## Build output and validation
+The upstream `scripts/config_device.sh` still references legacy configuration paths and is not used by the current wrapper. The validated multi-image configuration is the supported path documented here.
 
-The upstream Makefile's flash target expects images under:
+## Expected RG35XX Plus output
+
+After a successful build, inspect:
 
 ```
-output/h700/images/knulli/images/h700/
+upstream/knulli-linux/output/h700/images/knulli/images/rg35xx-plus/
 ```
 
-Do not flash an image merely because compilation completed. Confirm that the generated image includes the RG35XX Plus-specific boot, partition, patch, and overlay configuration, then test it on the exact device with a recoverable SD-card backup.
+The directory should contain the compressed RG35XX Plus image and its associated metadata/checksums. Do not flash an image merely because compilation completed: confirm the output filename and inspect the generated image before testing on the exact device with a recoverable SD-card backup.
+
+## Validation scope
+
+`bash scripts/validate-target.sh` checks that the Plus board directory, boot-generation script, image layout, boot-package marker, H700 image-target list, and U-Boot device list are present in the pinned KNULLI source.
+
+This is source-configuration validation only. It does not compile, flash, or prove that an image boots on physical hardware.
 
 ## Upstream references
 
