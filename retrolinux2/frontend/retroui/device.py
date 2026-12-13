@@ -153,7 +153,7 @@ def network_status() -> str:
         except OSError:
             online = False
 
-    if route_device == "usb0" or (usb and online):
+    if route_device == "usb0" or (usb and not route_device):
         return "USB • Internet" if online else "USB • offline"
     if iphone:
         return "iPhone • Internet" if online else "iPhone • offline"
