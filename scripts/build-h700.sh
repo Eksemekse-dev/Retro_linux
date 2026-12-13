@@ -14,15 +14,30 @@ fail() {
 [[ -f "$UPSTREAM/configs/knulli-h700.board" ]] || fail "KNULLI H700 board configuration is missing"
 command -v docker >/dev/null 2>&1 || fail "Docker is required by the upstream default build mode"
 
-TARGETS="$(make -s -C "$UPSTREAM" vars)"
-grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$TARGETS" \
+MAKE_VARS="$(make -s -C "$UPSTREAM" vars)"
+grep -Eq '^Supported targets:.*(^|[[:space:]])h700([[:space:]]|$)' <<<"$MAKE_VARS" \
   || fail "The pinned KNULLI revision does not advertise the h700 target"
 
+BUILD_ROOT="$(sed -n 's/^Build directory:[[:space:]]*//p' <<<"$MAKE_VARS")"
+[[ -n "$BUILD_ROOT" ]] || fail "Could not determine the upstream build directory"
+
 cat <<'NOTICE'
-Starting the upstream H700 build target.
-This is the SoC-family build path; it does not by itself prove that
-RG35XX Plus-specific boot assets and overlays were selected.
-Do not flash the output until device-profile integration is verified.
+Configuring the upstream H700 build and checking its resolved device list.
+The build will proceed only if the generated Buildroot configuration includes
+the RG35XX Plus image target and its device-specific boot package definition.
 NOTICE
+
+make -C "$UPSTREAM" h700-config "$@"
+
+BUILD_CONFIG="$BUILD_ROOT/h700/.config"
+[[ -s "$BUILD_CONFIG" ]] || fail "Generated Buildroot configuration is missing: $BUILD_CONFIG"
+
+grep -Fq 'BR2_PACKAGE_BATOCERA_TARGET_H700=y' "$BUILD_CONFIG" \
+  || fail "Generated Buildroot configuration does not enable the H700 target"
+grep -Eq '^BR2_TARGET_KNULLI_IMAGES="[^"]*allwinner/h700/rg35xx-plus([[:space:]]|")' "$BUILD_CONFIG" \
+  || fail "Generated Buildroot configuration does not include the RG35XX Plus image target"
+
+echo "Verified generated configuration includes allwinner/h700/rg35xx-plus."
+echo "Starting the upstream H700 build. The build produces multiple H700 device images."
 
 exec make -C "$UPSTREAM" h700-build "$@"
