@@ -20,6 +20,7 @@ for file in \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
   "$PROJECT/frontend/main.py" \
   "$PROJECT/ports/README.md" \
+  "$PROJECT/scripts/refresh-port-permissions.sh" \
   "$PROJECT/ports/examples/hello/run.sh" \
   "$PROJECT/ports/examples/hello/port.ini"; do
   [[ -s "$file" ]] || fail "Required Retro Linux 2.0 file is missing or empty: $file"
@@ -40,9 +41,10 @@ fi
 
 python3 -m py_compile "$PROJECT/frontend/main.py"
 bash -n "$PROJECT/ports/examples/hello/run.sh"
+bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
 grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
 grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
-grep -q 'ports/chroot' "$ROOT/docs/retrolinux2-architecture.md" || fail "Ports compatibility chroot is not documented"
+grep -q "0755" "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
 
 echo "Retro Linux 2.0 scaffold validation passed."
 echo "This is static validation only; it does not build or boot firmware."
