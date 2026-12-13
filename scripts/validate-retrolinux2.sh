@@ -35,16 +35,33 @@ grep -q 'BR2_PACKAGE_SDL2' "$EXTERNAL/package/retro-ui/Config.in" \
 grep -q 'BR2_PACKAGE_SDL2_TTF' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not select SDL2_ttf"
 
-if grep -Rqi 'python-pygame\|BR2_PACKAGE_PYTHON_PYGAME' "$PROJECT"; then
-  fail "Removed Buildroot python-pygame dependency must not be used"
+# Reject an actual dependency declaration, not documentation explaining why
+# python-pygame is intentionally not used.
+if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
+  fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
 
 python3 -m py_compile "$PROJECT/frontend/main.py"
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
+
 grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
 grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
-grep -q "0755" "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
+grep -q '0755' "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
+
+# Exercise chmod behavior on nested folders without touching the real userdata.
+tmp_ports="$(mktemp -d)"
+trap 'rm -rf "$tmp_ports"' EXIT
+mkdir -p "$tmp_ports/category/nested-port"
+printf '#!/bin/sh\nexit 0\n' > "$tmp_ports/top-level.sh"
+printf '#!/bin/sh\nexit 0\n' > "$tmp_ports/category/nested-port/run.sh"
+printf 'metadata\n' > "$tmp_ports/category/nested-port/port.ini"
+chmod 0600 "$tmp_ports/top-level.sh" "$tmp_ports/category/nested-port/run.sh" "$tmp_ports/category/nested-port/port.ini"
+bash "$PROJECT/scripts/refresh-port-permissions.sh" "$tmp_ports"
+[[ "$(stat -c '%a' "$tmp_ports/top-level.sh")" == "755" ]] || fail "Top-level shell script is not executable"
+[[ "$(stat -c '%a' "$tmp_ports/category/nested-port/run.sh")" == "755" ]] || fail "Nested shell script is not executable"
+[[ "$(stat -c '%a' "$tmp_ports/category/nested-port/port.ini")" == "644" ]] || fail "Port metadata permissions are incorrect"
+[[ "$(stat -c '%a' "$tmp_ports/category")" == "755" ]] || fail "Nested port directory permissions are incorrect"
 
 echo "Retro Linux 2.0 scaffold validation passed."
 echo "This is static validation only; it does not build or boot firmware."
