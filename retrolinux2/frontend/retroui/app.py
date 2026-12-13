@@ -6,6 +6,7 @@ import os
 import struct
 import subprocess
 import tempfile
+import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,9 @@ class App:
         self.screen, self.input = screen, inputs
         self.settings = device.load_settings()
         self.quit = False
+        self._usb_event_seen = ""
+        self._usb_notice = ""
+        self._usb_notice_until = 0.0
 
     def t(self, key: str, **values) -> str:
         table = TEXT.get(self.settings["language"], TEXT["pl"])
@@ -51,6 +55,22 @@ class App:
     def footer(self, text: str) -> None:
         self.screen.fill(PANEL, 0, HEIGHT - 40, WIDTH, 40)
         self.screen.text(20, HEIGHT - 34, text, DIM, PANEL, max_width=600)
+
+    def _usb_popup(self) -> None:
+        event = device.usb_internet_event()
+        if event and event != self._usb_event_seen:
+            self._usb_event_seen = event
+            if event == "connected":
+                self._usb_notice = "USB Internet: połączono z internetem"
+            else:
+                self._usb_notice = "USB Internet: brak internetu — sprawdź ICS w Windows"
+            self._usb_notice_until = time.monotonic() + 7.0
+        if not self._usb_notice or time.monotonic() >= self._usb_notice_until:
+            return
+        success = self._usb_notice.startswith("USB Internet: połączono")
+        color = (35, 105, 65) if success else (125, 48, 48)
+        self.screen.fill(color, 18, HEIGHT - 96, WIDTH - 36, 48)
+        self.screen.text(28, HEIGHT - 84, self._usb_notice, (255, 255, 255), color, "bold", WIDTH - 56)
 
     def draw_list(self, title: str, items: list, index: int, empty: tuple = ()) -> None:
         self.header(title)
@@ -74,6 +94,7 @@ class App:
         adjustable = items and items[index].adjust
         detail = items[index].detail if items else ""
         self.footer(detail or self.t("hint_adjust" if adjustable else "hint"))
+        self._usb_popup()
         self.screen.present()
 
     def message(self, title: str, lines: list, wait: bool = True) -> None:
@@ -94,8 +115,8 @@ class App:
                 items = build()
                 index = max(0, min(index, len(items) - 1))
                 self.draw_list(title() if callable(title) else title, items, index, empty)
-            pressed = self.input.poll(15.0)
-            redraw = True  # also refreshes the clock and battery when idle
+            pressed = self.input.poll(1.0 if self._usb_notice else 15.0)
+            redraw = True
             for button in pressed:
                 if button == "b" and not root:
                     return
@@ -220,13 +241,22 @@ class App:
             device.save_settings(self.settings)
 
         def build():
+            usb_state = device.usb_internet_status()
+            usb_label = {
+                "connected": "Połączono",
+                "connecting": "Łączenie…",
+                "no_internet": "Brak internetu",
+                "no_dhcp": "Brak adresu IP",
+                "unsupported": "Brak obsługi w kernelu",
+                "waiting": "Oczekiwanie na PC",
+            }.get(usb_state, "Rozłączono" if usb_state in ("disconnected", "stopped") else usb_state)
             return [
                 Item(self.t("volume"), value=f"{device.volume()}%", adjust=volume),
                 Item(self.t("brightness"), value=f"{self.settings['brightness']}%", adjust=brightness),
                 Item(self.t("language"), language, self.settings["language"].upper(), language),
                 Item(self.t("wifi"), self.wifi, detail="wifi.txt"),
-                Item("Sparuj z iPhone", self.iphone_pair,
-                     detail="USB • Hotspot osobisty • Zaufaj temu komputerowi"),
+                Item("Internet USB (Windows)", self.usb_status, usb_label,
+                     detail="USB-C do PC • Windows: włącz Udostępnianie połączenia internetowego"),
                 Item(self.t("sound"), self.sound_test),
                 Item(self.t("buttons"), self.button_test),
                 Item(self.t("perms"), self.permissions),
@@ -240,18 +270,11 @@ class App:
         self.input.drain()
         self.message("Wi-Fi", [f"{self.t('address')}: {device.address()}"] + self.tail(paths.LOGS / "wifi.log"))
 
-    def iphone_pair(self) -> None:
-        self.message("Sparuj z iPhone", [
-            "Odblokuj iPhone i włącz Hotspot osobisty.",
-            "Podłącz kabel i dotknij „Zaufaj”.",
-            "Czekam do 40 sekund..."
-        ], wait=False)
-        # The init script restarts pairing and ends its log with the verdict.
-        device.command("/etc/init.d/S21iphone", "restart")
-        details = self.tail(paths.LOGS / "iphone-usb.log", 6)
-        details.append("Status: " + device.network_status())
-        self.input.drain()
-        self.message("Sparuj z iPhone", details)
+    def usb_status(self) -> None:
+        state = device.usb_internet_status()
+        lines = ["Status: " + state, "Windows: włącz Udostępnianie połączenia internetowego."]
+        lines += self.tail(paths.LOGS / "usb-internet.log", 5)
+        self.message("Internet USB (Windows)", lines)
 
     def permissions(self) -> None:
         paths.PORTS.mkdir(parents=True, exist_ok=True)
@@ -279,9 +302,10 @@ class App:
             for n, line in enumerate(history[-10:]):
                 self.screen.text(30, 72 + n * 32, line, FG, BG)
             self.footer(self.t("press"))
+            self._usb_popup()
             self.screen.present()
             self.input.last_raw = ""
-            self.input.poll(15.0)
+            self.input.poll(1.0)
             if self.input.last_raw:
                 history.append(self.input.last_raw)
             if "menu" in self.input.held and "start" in self.input.held:
@@ -298,7 +322,7 @@ class App:
         self.message(self.t("about"), [
             "Retro Linux " + __version__, "Anbernic RG35XX Plus (H700)",
             f"Linux {uname.release} {uname.machine}", f"{self.t('address')}: {device.address()}",
-            f"/userdata: {free}"])
+            f"/userdata: {free} GB"])
 
     def power(self) -> None:
         def build():
