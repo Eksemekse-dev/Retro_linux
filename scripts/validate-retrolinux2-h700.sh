@@ -45,6 +45,8 @@ for path in \
   package/boot/uboot-h700/rg35xx-plus/boot_package/u-boot.bin \
   package/boot/uboot-h700/rg35xx-plus/boot_package/monitor.bin \
   package/boot/uboot-h700/rg35xx-plus/boot_package/dtbo.bin \
+  package/boot/uboot-h700/rg35xx-plus/boot/boot.img-zImage \
+  package/boot/uboot-h700/rg35xx-plus/boot/boot.img-ramdisk.gz \
   package/utils/allwinner-utils/Config.in \
   package/utils/allwinner-utils/allwinner-utils.mk; do
   [[ -s "$UPSTREAM/$path" ]] || fail "Required pinned H700 reference input missing: $path"
@@ -60,6 +62,8 @@ grep -q 'rg35xx-plus' "$UPSTREAM/package/boot/uboot-h700/uboot-h700.mk" \
   || fail "H700 U-Boot package does not list RG35XX Plus"
 grep -q 'host-allwinner-utils' "$UPSTREAM/package/boot/uboot-h700/uboot-h700.mk" \
   || fail "H700 U-Boot package no longer declares its Allwinner host-tool dependency"
+
+python3 "$ROOT/scripts/validate-h700-bootimg.py" "$UPSTREAM"
 
 echo "Pinned RG35XX Plus H700, Buildroot and package-source references are present."
 echo "This validates source inputs only; it does not configure, build or boot Retro Linux 2.0."
