@@ -1,0 +1,31 @@
+name: Validate RG35XX Plus target
+
+on:
+  push:
+    paths:
+      - ".github/workflows/validate-target.yml"
+      - "scripts/validate-target.sh"
+      - ".gitmodules"
+      - "upstream/knulli-linux"
+  pull_request:
+    paths:
+      - ".github/workflows/validate-target.yml"
+      - "scripts/validate-target.sh"
+      - ".gitmodules"
+      - "upstream/knulli-linux"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-target:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository and KNULLI submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Validate RG35XX Plus profile and H700 build target
+        run: bash scripts/validate-target.sh
