@@ -4,13 +4,13 @@ on:
   push:
     paths:
       - ".github/workflows/validate-target.yml"
-      - "scripts/validate-target.sh"
+      - "scripts/**"
       - ".gitmodules"
       - "upstream/knulli-linux"
   pull_request:
     paths:
       - ".github/workflows/validate-target.yml"
-      - "scripts/validate-target.sh"
+      - "scripts/**"
       - ".gitmodules"
       - "upstream/knulli-linux"
   workflow_dispatch:
@@ -26,6 +26,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Check shell script syntax
+        run: bash -n scripts/*.sh
+
+      - name: Check image inspector usage handling
+        run: |
+          set +e
+          bash scripts/inspect-image.sh >/tmp/inspect-image-usage.log 2>&1
+          status=$?
+          set -e
+          test "$status" -eq 2
+          grep -q '^Usage:' /tmp/inspect-image-usage.log
 
       - name: Validate RG35XX Plus profile and H700 build target
         run: bash scripts/validate-target.sh
