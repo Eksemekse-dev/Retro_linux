@@ -4,7 +4,7 @@ This SwiftUI app selects a `.update` package and exports a copy through the iOS 
 
 ## Internet for the console (USB cable)
 
-The "Internet" tab runs a SOCKS5 proxy on the iPhone's loopback port 1080. On the console `usbmuxd` and `iproxy` forward its `127.0.0.1:1080` to that port over the cable; no `ipheth` kernel driver and no Personal Hotspot are used. Keep the app in the foreground.
+The "Internet" tab runs a SOCKS5 proxy on the iPhone's loopback port 17080. On the console `usbmuxd` and `iproxy` forward its `127.0.0.1:1080` to that port over the cable; no `ipheth` kernel driver and no Personal Hotspot are used. Keep the app in the foreground.
 
 Only programs that use the proxy get Internet access (TCP): `curl`, and ports started from the launcher (`ALL_PROXY` is set for them). `ping`, UDP and programs without proxy support do not. Not yet verified on physical hardware.
 

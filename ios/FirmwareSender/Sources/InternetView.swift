@@ -24,10 +24,10 @@ struct InternetView: View {
         .padding(.top, 28)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            proxy.restart()
+            proxy.start()
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { proxy.restart() }
+            if phase == .active { proxy.start() }
         }
     }
 }

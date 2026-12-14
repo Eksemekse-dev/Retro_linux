@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 
@@ -6,7 +7,9 @@ import Network
 /// the Wi-Fi network can use it. Names are resolved and connections are made by
 /// the iPhone, over whatever Internet connection it has.
 final class ProxyServer: ObservableObject {
-    static let port: UInt16 = 1080
+    // Not 1080: proxy and VPN apps often hold that one. The console forwards
+    // to this number (S23iphone-internet).
+    static let port: UInt16 = 17080
 
     @Published private(set) var status = "Uruchamianie…"
     @Published private(set) var connections = 0
@@ -15,12 +18,11 @@ final class ProxyServer: ObservableObject {
     private var listener: NWListener?
     private var sessions: [ObjectIdentifier: ProxySession] = [:]
 
-    /// Starts or restarts the listener (iOS may drop it while in the background).
-    func restart() {
+    /// Starts the listener unless it is already there. A second listener on the
+    /// same port would fail with "Address already in use".
+    func start() {
         queue.async { [weak self] in
-            guard let self else { return }
-            self.listener?.cancel()
-            self.listener = nil
+            guard let self, self.listener == nil else { return }
             self.listen()
         }
     }
@@ -38,10 +40,15 @@ final class ProxyServer: ObservableObject {
                 case .ready:
                     self.publish("Gotowe. Podłącz konsolę kablem.")
                 case .failed(let error):
-                    self.publish("Błąd serwera: \(error.localizedDescription)")
+                    if case .posix(.EADDRINUSE) = error {
+                        self.publish("Port \(Self.port) zajmuje inna aplikacja. Wyłącz proxy lub VPN.")
+                    } else {
+                        self.publish("Błąd serwera: \(error.localizedDescription)")
+                    }
                     self.listener = nil
                     listener.cancel()
-                    self.queue.asyncAfter(deadline: .now() + 1) {
+                    // iOS may drop the listener in the background: try again.
+                    self.queue.asyncAfter(deadline: .now() + 2) {
                         if self.listener == nil { self.listen() }
                     }
                 default:

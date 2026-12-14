@@ -23,6 +23,21 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      # The same server code, run on the Mac and used through curl.
+      - name: Test the proxy server
+        run: |
+          set -euo pipefail
+          swiftc -swift-version 5 -o "$RUNNER_TEMP/proxy-test" \
+            ios/FirmwareSender/Sources/ProxyServer.swift ios/FirmwareSender/Tests/main.swift
+          "$RUNNER_TEMP/proxy-test" &
+          server=$!
+          trap 'kill $server' EXIT
+          sleep 3
+          fetch() { curl -sS -m 20 --socks5-hostname 127.0.0.1:17080 -o /dev/null -w '%{http_code}\n' "$1"; }
+          test "$(fetch http://connectivitycheck.gstatic.com/generate_204)" = 204
+          test "$(fetch https://github.com/)" = 200
+          echo "::notice title=Proxy test::HTTP and HTTPS through the proxy work"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

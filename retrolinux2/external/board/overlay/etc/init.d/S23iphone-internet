@@ -54,7 +54,7 @@ start_services() {
     : > "$LOG"
     rm -f "$STATUS"
     usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
-    iproxy -s 127.0.0.1 1080:1080 </dev/null >/userdata/logs/iproxy.log 2>&1 &
+    iproxy -s 127.0.0.1 1080:17080 </dev/null >/userdata/logs/iproxy.log 2>&1 &
     echo $! > "$IPROXY_PID"
     watch </dev/null >/dev/null 2>&1 &
     echo $! > "$WATCH_PID"
