@@ -53,6 +53,8 @@ start_services() {
     mkdir -p /userdata/logs "$PAIRING" /run
     : > "$LOG"
     rm -f "$STATUS"
+    # iproxy and curl meet on 127.0.0.1.
+    ip link set lo up >> "$LOG" 2>&1
     usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
     iproxy -s 127.0.0.1 1080:17080 </dev/null >/userdata/logs/iproxy.log 2>&1 &
     echo $! > "$IPROXY_PID"
@@ -81,6 +83,14 @@ case "$1" in
             sleep 1
             n=$((n + 1))
         done
+        if [ "$(cat "$STATUS" 2>/dev/null)" != connected ]; then
+            # Shown on screen, so a photo of it tells where it stops.
+            pidof usbmuxd >/dev/null || log "usbmuxd nie działa"
+            pidof iproxy >/dev/null || log "iproxy nie działa"
+            curl -sS -m 6 -x "$PROXY" -o /dev/null \
+                http://connectivitycheck.gstatic.com/generate_204 >> "$LOG" 2>&1
+            tail -n 2 /userdata/logs/iproxy.log >> "$LOG"
+        fi
         ;;
     stop) stop_services ;;
     status) cat "$STATUS" 2>/dev/null || echo unknown ;;

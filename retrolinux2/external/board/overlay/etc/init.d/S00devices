@@ -1,6 +1,8 @@
 #!/bin/sh
 # Let the unprivileged "retro" user reach the screen, sound and buttons.
 [ "$1" = start ] || exit 0
+# Nothing else configures the loopback interface (S40network is removed).
+ip link set lo up
 chgrp video /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
 chmod 0660 /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
 chgrp input /dev/input/* 2>/dev/null

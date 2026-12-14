@@ -287,7 +287,7 @@ class App:
         ], wait=False)
         device.command("/etc/init.d/S23iphone-internet", "restart")
         self.input.drain()
-        self.message("Internet z iPhone", self.tail(paths.LOGS / "iphone-internet.log", 5))
+        self.message("Internet z iPhone", self.tail(paths.LOGS / "iphone-internet.log", 8))
 
     def permissions(self) -> None:
         paths.PORTS.mkdir(parents=True, exist_ok=True)

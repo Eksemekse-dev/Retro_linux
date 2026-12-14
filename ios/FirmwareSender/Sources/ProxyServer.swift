@@ -13,6 +13,7 @@ final class ProxyServer: ObservableObject {
 
     @Published private(set) var status = "Uruchamianie…"
     @Published private(set) var connections = 0
+    @Published private(set) var total = 0
 
     private let queue = DispatchQueue(label: "pl.retrolinux.proxy")
     private var listener: NWListener?
@@ -74,6 +75,7 @@ final class ProxyServer: ObservableObject {
             self?.publishCount()
         }
         publishCount()
+        DispatchQueue.main.async { self.total += 1 }
         session.start()
     }
 

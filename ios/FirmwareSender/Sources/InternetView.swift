@@ -13,7 +13,7 @@ struct InternetView: View {
                 .font(.title2.bold())
             Text(proxy.status)
                 .multilineTextAlignment(.center)
-            Text("Otwarte połączenia: \(proxy.connections)")
+            Text("Połączenia z konsoli: \(proxy.total), otwarte: \(proxy.connections)")
                 .foregroundStyle(.secondary)
             Spacer()
             Text("Zostaw tę aplikację otwartą. Po przejściu w tło iOS ją usypia i konsola traci Internet. Konsola korzysta z Wi-Fi lub danych komórkowych iPhone'a.")
