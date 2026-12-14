@@ -257,6 +257,10 @@ class App:
                 Item(self.t("wifi"), self.wifi, detail="wifi.txt"),
                 Item("Internet USB (Windows)", self.usb_status, usb_label,
                      detail="USB-C do PC • Windows: włącz Udostępnianie połączenia internetowego"),
+                Item("Internet z iPhone", self.iphone_internet,
+                     {"connected": "Połączono", "no_app": "Otwórz aplikację",
+                      "no_device": "Brak iPhone'a"}.get(device.iphone_proxy_status(), "—"),
+                     detail="Kabel USB • aplikacja Retro Linux na iPhonie"),
                 Item(self.t("sound"), self.sound_test),
                 Item(self.t("buttons"), self.button_test),
                 Item(self.t("perms"), self.permissions),
@@ -275,6 +279,15 @@ class App:
         lines = ["Status: " + state, "Windows: włącz Udostępnianie połączenia internetowego."]
         lines += self.tail(paths.LOGS / "usb-internet.log", 5)
         self.message("Internet USB (Windows)", lines)
+
+    def iphone_internet(self) -> None:
+        self.message("Internet z iPhone", [
+            "Podłącz iPhone, otwórz aplikację Retro Linux",
+            "i dotknij „Zaufaj”. Czekam do 30 sekund..."
+        ], wait=False)
+        device.command("/etc/init.d/S23iphone-internet", "restart")
+        self.input.drain()
+        self.message("Internet z iPhone", self.tail(paths.LOGS / "iphone-internet.log", 5))
 
     def permissions(self) -> None:
         paths.PORTS.mkdir(parents=True, exist_ok=True)

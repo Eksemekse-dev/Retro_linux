@@ -17,7 +17,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: pl.retrolinux.firmware-sender
-        PRODUCT_NAME: Retro Linux Firmware Sender
+        # No spaces: the CI packages RetroLinuxFirmwareSender.app.
+        PRODUCT_NAME: RetroLinuxFirmwareSender
         INFOPLIST_KEY_CFBundleDisplayName: Retro Linux
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         GENERATE_INFOPLIST_FILE: YES

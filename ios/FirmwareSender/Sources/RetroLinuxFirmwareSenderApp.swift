@@ -7,7 +7,12 @@ import CryptoKit
 struct RetroLinuxFirmwareSenderApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            TabView {
+                InternetView()
+                    .tabItem { Label("Internet", systemImage: "network") }
+                ContentView()
+                    .tabItem { Label("Firmware", systemImage: "externaldrive") }
+            }
         }
     }
 }

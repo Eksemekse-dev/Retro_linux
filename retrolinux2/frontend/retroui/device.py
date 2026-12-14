@@ -111,8 +111,18 @@ def usb_internet_status() -> str:
         return "unknown"
 
 
+def iphone_proxy_status() -> str:
+    """State written by S23iphone-internet: connected, no_app or no_device."""
+    try:
+        return Path("/run/iphone-internet-status").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
+
+
 def network_status() -> str:
     """Show the active internet route without mistaking a USB link for internet."""
+    if iphone_proxy_status() == "connected":
+        return "iPhone • Internet"
     iphone = False
     usb = False
     try:

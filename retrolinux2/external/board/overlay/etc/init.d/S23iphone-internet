@@ -1,0 +1,88 @@
+#!/bin/sh
+# Internet from an iPhone over the USB cable, without the ipheth kernel driver.
+#   usbmuxd  talks to the iPhone from user space and pairs ("Trust")
+#   iproxy   forwards 127.0.0.1:1080 to the SOCKS5 proxy in the Retro Linux app
+# Programs use it as socks5h://127.0.0.1:1080.
+LOG=/userdata/logs/iphone-internet.log
+STATUS=/run/iphone-internet-status
+PAIRING=/userdata/lockdown
+WATCH_PID=/run/iphone-internet-watch.pid
+IPROXY_PID=/run/iproxy.pid
+PROXY=socks5h://127.0.0.1:1080
+
+log() { echo "$*" >> "$LOG"; }
+
+apple_present() {
+    for usb in /sys/bus/usb/devices/*; do
+        [ "$(cat "$usb/idVendor" 2>/dev/null)" = "05ac" ] && return 0
+    done
+    return 1
+}
+
+probe() {
+    curl -s -m 6 -x "$PROXY" -o /dev/null http://connectivitycheck.gstatic.com/generate_204
+}
+
+set_status() {
+    [ "$(cat "$STATUS" 2>/dev/null)" = "$1" ] && return
+    echo "$1" > "$STATUS"
+    case "$1" in
+        connected) log "Połączono z Internetem przez iPhone." ;;
+        no_app) log "iPhone wykryty. Odblokuj go, dotknij „Zaufaj”"
+                log "i otwórz aplikację Retro Linux." ;;
+        no_device) log "Nie widać iPhone'a. Sprawdź kabel i port." ;;
+    esac
+}
+
+watch() {
+    while true; do
+        pause=3
+        if ! apple_present; then
+            set_status no_device
+        elif probe; then
+            set_status connected
+            pause=15
+        else
+            set_status no_app
+        fi
+        sleep "$pause"
+    done
+}
+
+start_services() {
+    mkdir -p /userdata/logs "$PAIRING" /run
+    : > "$LOG"
+    rm -f "$STATUS"
+    usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
+    iproxy -s 127.0.0.1 1080:1080 </dev/null >/userdata/logs/iproxy.log 2>&1 &
+    echo $! > "$IPROXY_PID"
+    watch </dev/null >/dev/null 2>&1 &
+    echo $! > "$WATCH_PID"
+}
+
+stop_services() {
+    for pidfile in "$WATCH_PID" "$IPROXY_PID"; do
+        [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null
+        rm -f "$pidfile"
+    done
+    killall usbmuxd 2>/dev/null
+    n=0
+    while pidof usbmuxd >/dev/null && [ "$n" -lt 5 ]; do sleep 1; n=$((n + 1)); done
+    rm -f "$STATUS"
+}
+
+case "$1" in
+    start) start_services ;;
+    restart)
+        stop_services
+        start_services
+        n=0
+        while [ "$n" -lt 30 ] && [ "$(cat "$STATUS" 2>/dev/null)" != connected ]; do
+            sleep 1
+            n=$((n + 1))
+        done
+        ;;
+    stop) stop_services ;;
+    status) cat "$STATUS" 2>/dev/null || echo unknown ;;
+esac
+exit 0

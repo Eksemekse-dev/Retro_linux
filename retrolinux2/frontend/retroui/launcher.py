@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import paths
+from . import device, paths
 from .library import Entry, System
 
 # Tests on a PC set RETRO_USER="" to keep the current account.
@@ -34,8 +34,12 @@ def _identity() -> dict:
 
 
 def _environment() -> dict:
-    return {"PATH": "/usr/bin:/bin", "HOME": str(paths.USERDATA / "home"),
-            "USER": USER, "LANG": "C.UTF-8", "TERM": "linux"}
+    environment = {"PATH": "/usr/bin:/bin", "HOME": str(paths.USERDATA / "home"),
+                   "USER": USER, "LANG": "C.UTF-8", "TERM": "linux"}
+    if device.iphone_proxy_status() == "connected":
+        # Ports reach the Internet through the iPhone app (see S23iphone-internet).
+        environment["ALL_PROXY"] = environment["all_proxy"] = "socks5h://127.0.0.1:1080"
+    return environment
 
 
 def spawn(command: list, cwd: Path, log: Path) -> subprocess.Popen:
