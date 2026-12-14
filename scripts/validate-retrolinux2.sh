@@ -43,6 +43,17 @@ grep -q 'BR2_PACKAGE_SDL2' "$EXTERNAL/package/retro-ui/Config.in" \
 grep -q 'BR2_PACKAGE_SDL2_TTF' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not select SDL2_ttf"
 
+# The X11 base image contains the launcher and optional-emulator manager only.
+# Emulator binaries, RetroArch and libretro cores are installed later by users.
+if find "$EXTERNAL/package" -mindepth 2 -maxdepth 2 -type f \
+    \( -name 'Config.in' -o -name '*.mk' \) \
+    | grep -Ev '/retro-ui/'; then
+  fail "The base Buildroot tree must not define bundled emulator packages"
+fi
+if grep -RqiE 'BR2_PACKAGE_(PPSSPP|RETROARCH|RETRORUN|LIBRETRO_[A-Z0-9_]+)|ppsspp\.mk|retroarch\.mk|libretro-[a-z0-9_-]+\.mk' "$EXTERNAL"; then
+  fail "An emulator package is referenced by the base Buildroot configuration"
+fi
+
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
