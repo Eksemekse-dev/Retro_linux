@@ -22,6 +22,9 @@ for file in \
   "$PROJECT/frontend/app_runner.py" \
   "$PROJECT/scripts/run-app.sh" \
   "$PROJECT/tests/test_app_runner.py" \
+  "$PROJECT/tests/update-test.sh" \
+  "$PROJECT/image/make-update.py" \
+  "$PROJECT/external/board/overlay/usr/sbin/retro-update" \
   "$PROJECT/ports/README.md" \
   "$PROJECT/scripts/refresh-port-permissions.sh" \
   "$PROJECT/ports/examples/hello/run.sh" \
@@ -49,6 +52,9 @@ PYTHONPATH="$PROJECT" python3 -m unittest discover -s "$PROJECT/tests" -p 'test_
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
 bash -n "$PROJECT/scripts/run-app.sh"
+bash -n "$PROJECT/tests/update-test.sh"
+bash -n "$PROJECT/external/board/overlay/usr/sbin/retro-update"
+bash "$PROJECT/tests/update-test.sh"
 
 grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
 grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"

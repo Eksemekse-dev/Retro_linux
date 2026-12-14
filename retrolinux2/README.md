@@ -41,3 +41,17 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 This scaffold does not yet contain a validated RG35XX Plus defconfig or a bootable image. Do not flash it to a console. Audio, controls and port execution are design requirements, not verified hardware features. AppImage support is not assumed: standard AppImages are commonly built for x86_64 and desktop Linux, while this target is ARM64 with a minimal root filesystem. The future app manager must inspect architecture and runtime dependencies before accepting an application.
 
 See [architecture](../docs/retrolinux2-architecture.md) for the implementation plan and [ports scaffold](ports/README.md) for the port format.
+
+
+## iPhone update path
+
+The iOS sender and console updater are present on the X11/AppImage feature branch.
+The console waits for the iPhone app's /health endpoint before downloading,
+shows wait/transfer/retry/verification stages, and stages a rootfs package only
+after its board, size and SHA-256 checks pass. The iOS app reports transfer
+progress. Keep it in the foreground during USB transfer.
+
+The current .update v1 format still replaces rootfs only. Kernel and bootloader
+updates are intentionally not enabled: this branch does not yet have a validated
+A/B or recovery-capable boot-chain installer. Do not treat this as a full firmware
+update or flash an unverified image.
