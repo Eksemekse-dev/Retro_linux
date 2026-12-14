@@ -19,6 +19,9 @@ for file in \
   "$EXTERNAL/package/retro-ui/Config.in" \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
   "$PROJECT/frontend/main.py" \
+  "$PROJECT/frontend/app_runner.py" \
+  "$PROJECT/scripts/run-app.sh" \
+  "$PROJECT/tests/test_app_runner.py" \
   "$PROJECT/ports/README.md" \
   "$PROJECT/scripts/refresh-port-permissions.sh" \
   "$PROJECT/ports/examples/hello/run.sh" \
@@ -41,12 +44,15 @@ if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJ
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
 
-python3 -m py_compile "$PROJECT/frontend/main.py"
+python3 -m py_compile "$PROJECT/frontend/main.py" "$PROJECT/frontend/app_runner.py"
+PYTHONPATH="$PROJECT" python3 -m unittest discover -s "$PROJECT/tests" -p 'test_*.py' -v
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
+bash -n "$PROJECT/scripts/run-app.sh"
 
 grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
 grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
+grep -q 'app_runner.py' "$EXTERNAL/package/retro-ui/retro-ui.mk" || fail "X11 application launcher is not installed by Buildroot"
 grep -q '0755' "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
 
 # Exercise chmod behavior on nested folders without touching the real userdata.
