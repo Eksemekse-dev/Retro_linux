@@ -18,6 +18,8 @@ app = work / "roms/appimage/Demo.AppImage"
 app.parent.mkdir(parents=True)
 header = bytearray(20)
 header[:4] = b"\x7fELF"
+header[4] = 2  # ELFCLASS64
+header[5] = 1  # ELFDATA2LSB
 header[18] = 183
 app.write_bytes(bytes(header))
 assert [entry.name for entry in library.appimages()] == ["Demo"]
