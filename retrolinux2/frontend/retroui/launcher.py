@@ -131,6 +131,8 @@ def run_game(system: System, game: Entry) -> int:
         return process.wait()
 
     core = paths.CORES / system.core
+    if not Path(paths.RETRORUN).is_file() or not core.is_file():
+        raise FileNotFoundError("Brak emulatora w tym obrazie systemu.")
     with tempfile.TemporaryDirectory(prefix="rom-") as temporary:
         rom = game.path
         if rom.suffix.lower() == ".zip":

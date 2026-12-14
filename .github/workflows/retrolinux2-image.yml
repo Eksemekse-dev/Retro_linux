@@ -103,129 +103,13 @@ jobs:
             retrolinux2_rg35xxplus_defconfig
           grep -q '^BR2_PACKAGE_MALI_G31_FBDEV=y' "$HOME/out/.config"
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
-          if grep -Eq '^BR2_PACKAGE_(PPSSPP|RETROARCH|RETRORUN|LIBRETRO_(GAMBATTE|FCEUMM|MGBA|PCSX))=y
-          if [ '${{ steps.system.outputs.cache-hit }}' = true ]; then
-            rm -rf "$HOME/out/target/usr/lib/retroui"
-            make -C "$HOME/out" retro-ui-dirclean
-          fi
-          make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
-
-      - name: Save the built system
-        if: steps.system.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/out
-          key: ${{ steps.system.outputs.cache-primary-key }}
-
-      - name: Check the button tables against the device tree
-        run: |
-          python3 retrolinux2/tests/check_keymap.py \
-            upstream/knulli-linux/package/boot/uboot-h700/rg35xx-plus/boot_package/rg35xx-plus.dts
-
-      - name: Validate Mali module against the exact vendor kernel
-        run: |
-          python3 retrolinux2/image/vendor_kernel.py check \
-            upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img \
-            upstream/knulli-linux/board/allwinner/h700/fsoverlay/lib/modules/mali_kbase.ko
-
-      - name: Inspect vendor USB gadget support
-        run: |
-          python3 retrolinux2/image/vendor_kernel.py config \
-            upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img \
-            > "$HOME/vendor-kernel.config"
-          grep -E '^CONFIG_USB_(GADGET|CONFIGFS|CONFIGFS_RNDIS|F_RNDIS|U_ETHER|SUNXI_USB|DWC2)=' \
-            "$HOME/vendor-kernel.config" || true
-          for option in CONFIG_USB_GADGET CONFIG_USB_CONFIGFS CONFIG_USB_CONFIGFS_RNDIS; do
-            if ! grep -q "^${option}=y$" "$HOME/vendor-kernel.config"; then
-              echo "::warning title=USB tethering::$option is not built in; Windows USB internet may be unavailable on this vendor kernel."
-            fi
-          done
-
-      - name: Test growing the games volume
-        run: |
-          set -o pipefail
-          target="$HOME/out/target"
-          mkdir -p "$HOME/tools-target"
-          for tool in od diff cp du df awk tr cat rm mkdir basename; do
-            printf '#!/bin/sh\nexec qemu-aarch64 -L %s %s %s "$@"\n' "$target" "$target/bin/busybox" "$tool" \
-              > "$HOME/tools-target/$tool"
-          done
-          printf '#!/bin/sh\nexec qemu-aarch64 -L %s %s "$@"\n' "$target" "$target/sbin/mkfs.fat" \
-            > "$HOME/tools-target/mkfs.fat"
-          chmod +x "$HOME"/tools-target/*
-          sudo RETRO_TOOLS="$HOME/tools-target" sh retrolinux2/tests/share-fs-test.sh 2>&1 | tee "$HOME/test.log"
-          test -x "$target/usr/bin/fusermount"
-
-      - name: Make the update file
-        run: |
-          set -o pipefail
-          sh retrolinux2/tests/update-test.sh 2>&1 | tee "$HOME/test.log"
-          mkdir -p dist-update
-          python3 retrolinux2/image/make-update.py "$HOME/out/images/rootfs.squashfs" \
-            "dist-update/retrolinux-${GITHUB_RUN_NUMBER}.update"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: retrolinux2-update
-          path: dist-update/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Assemble and check the SD card image
-        run: |
-          set -o pipefail
-          git init -q "$HOME/tools"
-          git -C "$HOME/tools" fetch -q --depth 1 https://github.com/knulli-cfw/hdzero-goggle-tools.git "$DRAGONSECBOOT_COMMIT"
-          git -C "$HOME/tools" checkout -q FETCH_HEAD
-          make -C "$HOME/tools"
-          bash retrolinux2/image/make-image.sh "$HOME/out/images/rootfs.squashfs" \
-            upstream/knulli-linux "$HOME/tools/dragonsecboot" dist 2>&1 | tee "$HOME/test.log"
-          bash retrolinux2/tests/check-image.sh dist/retrolinux2-rg35xx-plus.img.gz \
-            upstream/knulli-linux "$HOME/check" 2>&1 | tee -a "$HOME/test.log"
-          ls -l dist
-          echo "::notice title=Image::$(ls -l dist | awk '{print $5, $9}' | tr '\n' ' ')"
-
-      - name: Report the failure
-        if: failure()
-        run: |
-          for log in "$HOME/test.log" "$HOME/build.log"; do
-            [ -f "$log" ] || continue
-            text="$(tail -n 40 "$log" | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-            echo "::error title=$(basename "$log")::$text"
-          done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: retrolinux2-rg35xx-plus
-          path: dist/
-          if-no-files-found: error
-          retention-days: 30
-
-  release:
-    needs: image
-    if: github.event_name == 'workflow_dispatch' && inputs.release
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: retrolinux2-rg35xx-plus
-          path: dist
-      - name: Publish pre-release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "retrolinux2-${GITHUB_RUN_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title "Retro Linux 2.0 test image ${GITHUB_RUN_NUMBER}" \
-            --notes "RG35XX Plus only. Built and checked in CI; physical hardware testing is still required."
- "$HOME/out/.config"; then
+          if grep -Eq '^BR2_PACKAGE_(PPSSPP|RETROARCH|RETRORUN|LIBRETRO_(GAMBATTE|FCEUMM|MGBA|PCSX))=y$' "$HOME/out/.config"; then
             echo "An emulator or libretro core is enabled in the firmware configuration."
             exit 1
           fi
           if [ '${{ steps.system.outputs.cache-hit }}' = true ]; then
             rm -rf "$HOME/out/target/usr/lib/retroui"
-            make -C "$HOME/out" retro-ui-dirclean retrorun-dirclean
+            make -C "$HOME/out" retro-ui-dirclean
           fi
           make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
 

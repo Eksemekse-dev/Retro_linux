@@ -19,8 +19,6 @@ for file in \
   "$EXTERNAL/package/retro-ui/Config.in" \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
   "$EXTERNAL/package/mali-g31-fbdev/mali-g31-fbdev.mk" \
-  "$EXTERNAL/package/ppsspp/ppsspp.mk" \
-  "$EXTERNAL/package/retroarch/retroarch.mk" \
   "$PROJECT/frontend/main.py" \
   "$PROJECT/ports/README.md" \
   "$PROJECT/scripts/refresh-port-permissions.sh" \
@@ -35,10 +33,10 @@ grep -q 'BR2_PACKAGE_PYTHON3' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not depend on Python 3"
 grep -q 'BR2_PACKAGE_MALI_G31_FBDEV' "$EXTERNAL/Config.in" \
   || fail "Mali-G31 package is not part of the external tree"
-grep -q 'BR2_PACKAGE_PPSSPP' "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig" \
-  || fail "PSP emulator is not enabled"
-grep -q 'BR2_PACKAGE_RETROARCH' "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig" \
-  || fail "RetroArch is not enabled"
+if grep -Eq '^BR2_PACKAGE_(PPSSPP|RETROARCH|RETRORUN|LIBRETRO_[A-Z0-9_]+)=y' \
+  "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig"; then
+  fail "Emulator builds are disabled; the defconfig must not enable one"
+fi
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
