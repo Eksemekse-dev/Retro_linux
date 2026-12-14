@@ -50,6 +50,8 @@ class Input:
         self.held: dict = {}
         self.last_raw = ""
         self.logged = 0
+        # Called with (button name, pressed) for every change.
+        self.listener = None
         self.scan()
 
     def scan(self) -> None:
@@ -89,10 +91,15 @@ class Input:
                     self.held[name] = float("inf")
             elif name and value == 0:
                 self.held.pop(name, None)
+            if name and value != 2 and self.listener:
+                self.listener(name, bool(value))
         elif kind == EV_ABS and code in (ABS_HAT0X, ABS_HAT0Y):
             negative, positive = ("left", "right") if code == ABS_HAT0X else ("up", "down")
             self.held.pop(negative, None)
             self.held.pop(positive, None)
+            if self.listener:
+                self.listener(negative, value < 0)
+                self.listener(positive, value > 0)
             if value:
                 name = negative if value < 0 else positive
                 self.last_raw = f"ABS {code} = {value} → {name}"

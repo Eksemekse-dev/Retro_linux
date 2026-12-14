@@ -47,6 +47,8 @@ def main() -> int:
     shutil.copy(work / "roms/test.gb", userdata / "roms/gb/Zażółć test.gb")
     (userdata / "ports/demo/run.sh").write_text("#!/bin/sh\necho port-was-run\n")
     (userdata / "ports/demo/port.ini").write_text("[port]\nname = Demo Port\nentry = run.sh\n")
+    (userdata / "roms/appimage").mkdir(parents=True)
+    (userdata / "roms/appimage/Demo.AppImage").write_bytes(b"\x7fELF" + bytes(14) + b"\xb7\x00")
     os.mkfifo(inputs / "event0")
     framebuffer = work / "fb"
     env = dict(os.environ, RETRO_USERDATA=str(userdata), RETRO_SD2=str(work / "sd2"),
@@ -80,10 +82,20 @@ def main() -> int:
         shot("6-port-done")
         assert "port-was-run" in (userdata / "logs/port.log").read_text()
         press(A, B, DOWN, A)
+        shot("10-appimages")
+        os.write(pipe, EVENT.pack(0, 0, *A, 1))  # hold A: button mapping
+        time.sleep(1.2)
+        os.write(pipe, EVENT.pack(0, 0, *A, 0))
+        time.sleep(0.5)
+        shot("11-mapping")
+        press((3, 16), value=1)  # right: next target for "up"
+        assert (userdata / "config/mappings/Demo.AppImage.json").is_file()
+        press(B, B, DOWN, A)
         shot("7-settings")
         press(B)
         if "RETRO_CORES" in env and "RETRO_RETRORUN" in env:
-            press((3, 17), value=-1)  # up to Ports
+            press((3, 17), value=-1)  # up from Settings
+            press((3, 17), value=-1)  # up to AppImage
             press((3, 17), value=-1)  # up to Games
             press(A, DOWN, A, A, pause=1.0)  # Games > Game Boy > first game
             save_png(framebuffer, out / "8-game.png")

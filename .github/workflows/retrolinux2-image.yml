@@ -136,6 +136,22 @@ jobs:
             qemu-aarch64 -L "$target" 2>&1 | tee "$HOME/test.log"
 
       # The system alone, for updating a console without rewriting its card.
+      - name: Test growing the games volume
+        run: |
+          set -o pipefail
+          # With the console's BusyBox and mkfs.fat, run through QEMU.
+          target="$HOME/out/target"
+          mkdir -p "$HOME/tools-target"
+          for tool in od diff cp du df awk tr cat rm mkdir basename; do
+            printf '#!/bin/sh\nexec qemu-aarch64 -L %s %s %s "$@"\n' "$target" "$target/bin/busybox" "$tool" \
+              > "$HOME/tools-target/$tool"
+          done
+          printf '#!/bin/sh\nexec qemu-aarch64 -L %s %s "$@"\n' "$target" "$target/sbin/mkfs.fat" \
+            > "$HOME/tools-target/mkfs.fat"
+          chmod +x "$HOME"/tools-target/*
+          sudo RETRO_TOOLS="$HOME/tools-target" sh retrolinux2/tests/share-fs-test.sh 2>&1 | tee "$HOME/test.log"
+          test -x "$target/usr/bin/fusermount"
+
       - name: Make the update file
         run: |
           set -o pipefail

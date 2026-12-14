@@ -119,6 +119,15 @@ def iphone_proxy_status() -> str:
         return "unknown"
 
 
+def space(path: str) -> str:
+    try:
+        stat = os.statvfs(path)
+    except OSError:
+        return "—"
+    unit = stat.f_frsize / 1e9
+    return f"wolne {stat.f_bavail * unit:.1f} z {stat.f_blocks * unit:.1f} GB"
+
+
 def network_status() -> str:
     """Show the active internet route without mistaking a USB link for internet."""
     if iphone_proxy_status() == "connected":

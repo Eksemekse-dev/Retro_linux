@@ -1,0 +1,45 @@
+#!/bin/sh
+# Make the FAT filesystem of RETROSHARE as large as its partition and keep the
+# files. Usage: retro-share-fs DEVICE BACKUP_DIR
+# The files are copied to BACKUP_DIR and compared before anything is formatted;
+# if the power fails after that, the next run restores them from there.
+dev=$1
+backup=$2
+mnt=${RETRO_SHARE_MNT:-/run/retro-share}
+
+fail() { echo "$*"; umount "$mnt" 2>/dev/null; exit 1; }
+number() { od -An -t"$1" -j"$2" -N"$3" "$dev" | tr -d ' '; }
+
+mkdir -p "$mnt"
+if [ ! -e "$backup/.complete" ]; then
+    rm -rf "$backup"
+    partition=$(cat "/sys/class/block/$(basename "$dev")/size")
+    filesystem=$(number u4 32 4)
+    [ "${filesystem:-0}" -gt 0 ] || filesystem=$(number u2 19 2)
+    # Within 64 MB: nothing to do.
+    [ $((partition - ${filesystem:-$partition})) -gt 131072 ] || exit 0
+
+    mount -t vfat -o ro,utf8 "$dev" "$mnt" || fail "cannot read RETROSHARE"
+    mkdir -p "$backup/files" || fail "cannot create the backup"
+    used=$(du -sk "$mnt" | awk '{print $1}')
+    free=$(df -Pk "$backup" | awk 'NR == 2 {print $4}')
+    if [ $((used + 16384)) -gt "$free" ]; then
+        rm -rf "$backup"
+        fail "not enough room to keep $used KB of files; copy them to a PC and remove them"
+    fi
+    cp -r "$mnt/." "$backup/files/" || { rm -rf "$backup"; fail "backup failed"; }
+    diff -r "$mnt" "$backup/files" || { rm -rf "$backup"; fail "backup differs"; }
+    umount "$mnt" || fail "cannot unmount"
+    sync
+    : > "$backup/.complete"
+    sync
+fi
+
+mkfs.fat -F 32 -n RETROSHARE "$dev" || fail "format failed; files are in $backup"
+mount -t vfat -o rw,utf8 "$dev" "$mnt" || fail "cannot mount; files are in $backup"
+cp -r "$backup/files/." "$mnt/" || fail "restore failed; files are in $backup"
+diff -r "$backup/files" "$mnt" || fail "restored files differ; they are in $backup"
+sync
+umount "$mnt"
+rm -rf "$backup"
+echo "RETROSHARE now uses its whole partition"

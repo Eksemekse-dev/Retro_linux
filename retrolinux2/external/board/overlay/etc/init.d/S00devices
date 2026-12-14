@@ -3,6 +3,8 @@
 [ "$1" = start ] || exit 0
 # Nothing else configures the loopback interface (S40network is removed).
 ip link set lo up
+# AppImages mount themselves with FUSE as the unprivileged user.
+chmod 0666 /dev/fuse 2>/dev/null
 chgrp video /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
 chmod 0660 /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
 chgrp input /dev/input/* 2>/dev/null

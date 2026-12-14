@@ -1,6 +1,7 @@
 #!/bin/sh
 # Prepare userdata and the Windows-readable RETROSHARE volume.
 disk=/dev/mmcblk0
+ROM_FOLDERS="nes gb gbc gba psx psp appimage"
 data=${disk}p4
 share=${disk}p5
 
@@ -18,20 +19,34 @@ progress() {
 }
 
 grow_share() {
-    [ -b "$share" ] && [ ! -e /boot/retro-share-grown ] || return 0
+    [ -b "$share" ] || return 0
     total=$(cat /sys/class/block/mmcblk0/size 2>/dev/null || echo 0)
     start=$(cat /sys/class/block/mmcblk0p5/start 2>/dev/null || echo 0)
     size=$(cat /sys/class/block/mmcblk0p5/size 2>/dev/null || echo 0)
     end=$((start + size))
     [ "$total" -gt 0 ] && [ $((total - end)) -gt 131072 ] || return 0
     mount -o remount,rw /boot 2>/dev/null || return 0
-    : > /boot/retro-share-grown
-    sync
-    if retro-growshare "$disk" > /boot/retro-share-grow.log 2>&1; then
+    # Never loop: give up after three starts that did not enlarge it.
+    tries=$(cat /boot/retro-share-tries 2>/dev/null || echo 0)
+    if [ "$tries" -lt 3 ]; then
+        echo $((tries + 1)) > /boot/retro-share-tries
         sync
-        progress "Expanding RETROSHARE; rebooting" 15
-        reboot -f
+        if retro-growshare "$disk" > /boot/retro-share-grow.log 2>&1; then
+            sync
+            progress "Expanding RETROSHARE; rebooting" 15
+            reboot -f
+        fi
     fi
+    mount -o remount,ro /boot 2>/dev/null || true
+}
+
+# A larger partition is not enough: the filesystem on it has to grow as well.
+grow_share_fs() {
+    [ -b "$share" ] || return 0
+    mount -o remount,rw /boot 2>/dev/null || return 0
+    progress "Using the whole card for games (do not power off)" 35
+    retro-share-fs "$share" /boot/share-backup > /boot/retro-share-fs.log 2>&1
+    sync
     mount -o remount,ro /boot 2>/dev/null || true
 }
 
@@ -39,6 +54,7 @@ case "$1" in
 start)
     progress "Checking SD card partitions" 10
     grow_share
+    grow_share_fs
 
     progress "Mounting Linux data" 25
     if [ -b "$data" ]; then
@@ -48,7 +64,7 @@ start)
     fi
     cd /userdata || exit 1
     mkdir -p bios config logs ports saves states home apps
-    for system in nes gb gbc gba psx; do mkdir -p "roms/$system"; done
+    for system in $ROM_FOLDERS; do mkdir -p "roms/$system"; done
 
     progress "Mounting RETROSHARE" 45
     mkdir -p /share
@@ -63,6 +79,7 @@ start)
             rm -rf /userdata/roms
         fi
         ln -sfn /share/roms /userdata/roms
+        for system in $ROM_FOLDERS; do mkdir -p "/share/roms/$system"; done
         if [ -d /userdata/logs ] && [ ! -L /userdata/logs ]; then
             cp -rn /userdata/logs/. /share/logs/ 2>/dev/null || true
             rm -rf /userdata/logs

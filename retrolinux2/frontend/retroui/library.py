@@ -52,6 +52,34 @@ def games(system: System) -> list:
     return sorted(found.values(), key=lambda e: e.name.lower())
 
 
+def appimages() -> list:
+    """Every *.AppImage in roms/appimage."""
+    found = []
+    for root in (paths.ROMS / "appimage", paths.SD2 / "roms" / "appimage"):
+        if root.is_dir():
+            found += [Entry(path.stem, path) for path in root.iterdir()
+                      if path.suffix.lower() == ".appimage" and not path.name.startswith(".")
+                      and path.is_file()]
+    return sorted(found, key=lambda e: e.name.lower())
+
+
+def appimage_problem(path) -> str:
+    """Why this file cannot run on the console; empty when it may."""
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(20)
+    except OSError:
+        return "Nie można odczytać pliku."
+    if len(head) < 20 or head[:4] != b"\x7fELF":
+        return "To nie jest plik AppImage."
+    machine = int.from_bytes(head[18:20], "little")
+    if machine in (3, 62):
+        return "Ten AppImage jest dla komputera PC (x86). Potrzebny jest ARM64 (aarch64)."
+    if machine != 183:
+        return "Ten AppImage jest dla innego procesora. Potrzebny jest aarch64."
+    return ""
+
+
 def ports() -> list:
     """Every *.sh below the ports directories (the chroot tree is skipped)."""
     result = []

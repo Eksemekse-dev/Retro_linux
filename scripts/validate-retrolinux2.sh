@@ -50,6 +50,7 @@ done
 make -C "$PROJECT/retrorun" >/dev/null || fail "retrorun does not compile"
 ui_shots="$(mktemp -d)"
 python3 "$PROJECT/tests/ui_test.py" "$ui_shots" || fail "Launcher UI test failed"
+python3 "$PROJECT/tests/mapper_test.py" || fail "Button mapper test failed"
 rm -rf "$ui_shots"
 make -C "$PROJECT/retrorun" clean >/dev/null
 

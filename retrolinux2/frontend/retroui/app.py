@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, device, launcher, library, paths
+from . import __version__, device, launcher, library, mapper, paths
 from .inputs import Input
 from .screen import HEIGHT, WIDTH, Screen
 from .strings import TEXT
@@ -143,6 +143,7 @@ class App:
     def home(self) -> None:
         def build():
             return [Item(self.t("games"), self.systems, "›"), Item(self.t("ports"), self.ports, "›"),
+                    Item("Aplikacje (AppImage)", self.appimages, "›"),
                     Item(self.t("settings"), self.options, "›"), Item(self.t("power"), self.power, "›")]
         self.menu("Retro Linux " + __version__, build, root=True)
 
@@ -192,6 +193,93 @@ class App:
         def build():
             return [Item(p.name, lambda p=p: self.confirm_port(p), detail=p.info) for p in found]
         self.menu(lambda: self.t("ports"), build, empty=(self.t("noports"), str(paths.PORTS)))
+
+    def appimages(self) -> None:
+        """A starts an app; holding A opens its button mapping."""
+        index = 0
+        hint = "A: uruchom • przytrzymaj A: przyciski • B: wróć"
+        while not self.quit:
+            found = library.appimages()
+            index = max(0, min(index, len(found) - 1))
+            self.draw_list("Aplikacje", [Item(a.name, detail=hint) for a in found], index, (
+                "Brak aplikacji. Wrzuć pliki .AppImage (aarch64) do:",
+                str(paths.ROMS / "appimage")))
+            for button in self.input.poll(1.0):
+                if button == "b":
+                    return
+                if not found:
+                    continue
+                if button in ("up", "down"):
+                    index = (index + (1 if button == "down" else -1)) % len(found)
+                elif button == "a":
+                    if self.long_press("a"):
+                        self.mapping_menu(found[index])
+                    else:
+                        self.run_appimage(found[index])
+                    break
+
+    def long_press(self, button: str, seconds: float = 0.7) -> bool:
+        start = time.monotonic()
+        while button in self.input.held and not self.quit:
+            if time.monotonic() - start >= seconds:
+                return True
+            self.input.poll(0.05)
+        return False
+
+    def mapping_menu(self, app: library.Entry) -> None:
+        mapping = mapper.load(app.path)
+        names = list(mapper.TARGETS)
+
+        def cycle(button):
+            def adjust(step):
+                mapping[button] = names[(names.index(mapping[button]) + step) % len(names)]
+                mapper.save(app.path, mapping)
+            return adjust
+
+        def build():
+            hint = "Lewo/prawo: zmień • B: wróć (zapisane)"
+            return [Item(button.upper(), value=mapper.TARGETS[mapping[button]][0],
+                         adjust=cycle(button), detail=hint) for button in mapper.BUTTONS]
+
+        self.input.drain()
+        self.menu("Przyciski: " + app.name, build)
+
+    def run_appimage(self, app: library.Entry) -> None:
+        problem = library.appimage_problem(app.path)
+        if problem:
+            self.message(app.name, [problem])
+            return
+        log = paths.LOGS / "appimage.log"
+        self.message(app.name, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
+        try:
+            device_ = mapper.VirtualDevice(mapper.load(app.path))
+            mapper.open_nodes()
+        except OSError as error:
+            device_ = None
+            print(f"uinput: {error}", flush=True)
+        try:
+            process = launcher.spawn([str(app.path)], app.path.parent, log)
+        except (OSError, KeyError, subprocess.SubprocessError) as error:
+            if device_:
+                device_.close()
+            self.message(app.name, [str(error)])
+            return
+        self.input.drain()
+        if device_:
+            self.input.listener = device_.button
+        try:
+            while process.poll() is None:
+                self.input.poll(0.016 if device_ and device_.moving else 0.2)
+                if device_:
+                    device_.tick()
+                if "menu" in self.input.held and "start" in self.input.held:
+                    launcher.stop(process)
+        finally:
+            self.input.listener = None
+            if device_:
+                device_.close()
+        self.input.drain()
+        self.message(app.name, [self.t("done", code=process.returncode)] + self.tail(log))
 
     def confirm_port(self, port: library.Entry) -> None:
         if port.runtime != "host":
@@ -367,7 +455,7 @@ class App:
         self.message(self.t("about"), [
             "Retro Linux " + __version__, "Anbernic RG35XX Plus (H700)",
             f"Linux {uname.release} {uname.machine}", f"{self.t('address')}: {device.address()}",
-            f"/userdata: {free}"])
+            f"/userdata: {free}", f"Gry (RETROSHARE): {device.space('/share')}"])
 
     def power(self) -> None:
         def build():
