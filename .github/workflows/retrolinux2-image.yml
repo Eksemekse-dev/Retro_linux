@@ -1,4 +1,5 @@
 name: Build Retro Linux 2.0 image
+# CI trigger refresh: keep rootfs and .update build on retrolinux2-bootable.
 
 on:
   push:
