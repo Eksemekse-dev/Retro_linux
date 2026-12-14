@@ -41,3 +41,6 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 This scaffold does not yet contain a validated RG35XX Plus defconfig or a bootable image. Do not flash it to a console. Audio, controls and port execution are design requirements, not verified hardware features. AppImage support is not assumed: standard AppImages are commonly built for x86_64 and desktop Linux, while this target is ARM64 with a minimal root filesystem. The future app manager must inspect architecture and runtime dependencies before accepting an application.
 
 See [architecture](../docs/retrolinux2-architecture.md) for the implementation plan and [ports scaffold](ports/README.md) for the port format.
+
+
+The `retrolinux2-image.yml` workflow builds the Buildroot root filesystem, validates it, packages the `.update` artifact, and assembles the SD image.
