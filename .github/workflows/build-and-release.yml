@@ -2,6 +2,15 @@ name: Build RG35XX Plus image and publish Release
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/x11-appimage-launcher]
+    paths:
+      - "scripts/build-h700.sh"
+      - "scripts/validate-target.sh"
+      - "scripts/inspect-image.sh"
+      - "retrolinux2/**"
+      - "upstream/knulli-linux"
+      - ".github/workflows/build-and-release.yml"
 
 permissions:
   contents: write
@@ -83,6 +92,7 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE_PATH: ${{ steps.image.outputs.path }}
