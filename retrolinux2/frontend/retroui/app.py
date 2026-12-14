@@ -44,7 +44,6 @@ class App:
         table = TEXT.get(self.settings["language"], TEXT["pl"])
         return table[key].format(**values)
 
-    # ---- drawing -----------------------------------------------------
     def header(self, title: str) -> None:
         self.screen.fill(BG)
         self.screen.fill(PANEL, 0, 0, WIDTH, 56)
@@ -60,10 +59,9 @@ class App:
         event = device.usb_internet_event()
         if event and event != self._usb_event_seen:
             self._usb_event_seen = event
-            if event.split(":", 1)[0] == "connected":
-                self._usb_notice = "USB Internet: połączono z internetem"
-            else:
-                self._usb_notice = "USB Internet: brak internetu — sprawdź ICS w Windows"
+            self._usb_notice = ("USB Internet: połączono z internetem"
+                                if event.split(":", 1)[0] == "connected"
+                                else "USB Internet: brak internetu — sprawdź ICS w Windows")
             self._usb_notice_until = time.monotonic() + 7.0
         if not self._usb_notice or time.monotonic() >= self._usb_notice_until:
             return
@@ -107,7 +105,6 @@ class App:
             if {"a", "b"} & set(self.input.poll(1.0)):
                 break
 
-    # ---- generic list loop -------------------------------------------
     def menu(self, title: str, build: Callable, root: bool = False, empty: tuple = ()) -> None:
         index, redraw, items = 0, True, []
         while not self.quit:
@@ -139,12 +136,13 @@ class App:
                 items = build()
                 index = max(0, min(index, len(items) - 1))
 
-    # ---- screens -----------------------------------------------------
     def home(self) -> None:
         def build():
             return [Item(self.t("games"), self.systems, "›"), Item(self.t("ports"), self.ports, "›"),
                     Item("Aplikacje (AppImage)", self.appimages, "›"),
-                    Item(self.t("settings"), self.options, "›"), Item(self.t("power"), self.power, "›")]
+                    Item(self.t("settings"), self.options, "›"),
+                    Item("RetroArch", self.run_retroarch, "›"),
+                    Item(self.t("power"), self.power, "›")]
         self.menu("Retro Linux " + __version__, build, root=True)
 
     def systems(self) -> None:
@@ -164,8 +162,11 @@ class App:
             self.t("empty"), str(paths.ROMS / system.ident), f"SD2: /roms/{system.ident}"))
 
     def start_game(self, system: library.System, game: library.Entry) -> None:
-        if not (paths.CORES / system.core).is_file():
+        if system.runtime == "libretro" and not (paths.CORES / system.core).is_file():
             self.message(system.name, [self.t("nocore")])
+            return
+        if system.runtime == "ppsspp" and not Path(paths.PPSSPP).is_file():
+            self.message(system.name, ["Brak emulatora PPSSPP."])
             return
         self.message(game.name, [self.t("loading"), self.t("ingame")], wait=False)
         try:
@@ -175,8 +176,9 @@ class App:
             self.message(game.name, [str(error)])
             return
         self.input.drain()
+        log = paths.LOGS / ("psp.log" if system.runtime == "ppsspp" else "game.log")
         if code:
-            self.message(game.name, [self.t("failed", code=code)] + self.tail(paths.LOGS / "game.log"))
+            self.message(game.name, [self.t("failed", code=code)] + self.tail(log))
 
     @staticmethod
     def tail(path, lines: int = 9) -> list:
@@ -249,6 +251,11 @@ class App:
         if problem:
             self.message(app.name, [problem])
             return
+        try:
+            staged = launcher.stage_appimage(app.path)
+        except OSError as error:
+            self.message(app.name, [str(error)])
+            return
         log = paths.LOGS / "appimage.log"
         self.message(app.name, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
         try:
@@ -258,7 +265,9 @@ class App:
             device_ = None
             print(f"uinput: {error}", flush=True)
         try:
-            process = launcher.spawn([str(app.path)], app.path.parent, log)
+            process = launcher.spawn([str(staged), "--appimage-extract-and-run"],
+                                      paths.USERDATA, log,
+                                      {"APPIMAGE_EXTRACT_AND_RUN": "1"})
         except (OSError, KeyError, subprocess.SubprocessError) as error:
             if device_:
                 device_.close()
@@ -280,6 +289,45 @@ class App:
                 device_.close()
         self.input.drain()
         self.message(app.name, [self.t("done", code=process.returncode)] + self.tail(log))
+
+    def run_retroarch(self) -> None:
+        binary = Path(paths.RETROARCH)
+        if not binary.is_file():
+            self.message("RetroArch", ["RetroArch nie jest zainstalowany."])
+            return
+        config = paths.RETROARCH_CONFIG
+        config.parent.mkdir(parents=True, exist_ok=True)
+        if not config.exists():
+            save_dir, state_dir = paths.SAVES / "retroarch", paths.STATES / "retroarch"
+            config.write_text(
+                'menu_driver = "rgui"\n'
+                'video_driver = "gl"\n'
+                'video_context_driver = "egl"\n'
+                'video_fullscreen = "true"\n'
+                'video_smooth = "false"\n'
+                'audio_driver = "alsa"\n'
+                'input_driver = "linuxraw"\n'
+                'input_autodetect_enable = "true"\n'
+                f'system_directory = "{paths.BIOS}"\n'
+                f'libretro_directory = "{paths.CORES}"\n'
+                f'savefile_directory = "{save_dir}"\n'
+                f'savestate_directory = "{state_dir}"\n',
+                encoding="utf-8")
+        log = paths.LOGS / "retroarch.log"
+        self.message("RetroArch", ["Uruchamianie…", "Menu + Start zamyka emulator."], wait=False)
+        try:
+            process = launcher.spawn([str(binary), "--menu", "--fullscreen", "--config", str(config)],
+                                     paths.USERDATA, log)
+        except (OSError, subprocess.SubprocessError) as error:
+            self.message("RetroArch", [str(error)])
+            return
+        self.input.drain()
+        while process.poll() is None:
+            self.input.poll(0.1)
+            if "menu" in self.input.held and "start" in self.input.held:
+                launcher.stop(process)
+        self.input.drain()
+        self.message("RetroArch", [self.t("done", code=process.returncode)] + self.tail(log))
 
     def confirm_port(self, port: library.Entry) -> None:
         if port.runtime != "host":

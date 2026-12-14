@@ -41,6 +41,7 @@ jobs:
           git remote add origin "$url"
           git sparse-checkout set board/allwinner/h700/rg35xx-plus \
             board/allwinner/h700/fsoverlay/lib/modules/4.9.170/kernel/drivers/net/wireless/rtl8821cs \
+            board/allwinner/h700/fsoverlay/lib/modules/mali_kbase.ko \
             package/boot/uboot-h700/rg35xx-plus
           git fetch -q --depth 1 --filter=blob:none origin "$commit"
           git checkout -q FETCH_HEAD
@@ -74,7 +75,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/out
-          key: out-v1-${{ env.BUILDROOT_TAG }}-${{ env.KNULLI_COMMIT }}-${{ steps.keys.outputs.overlay }}-${{ hashFiles('retrolinux2/external/configs/**', 'retrolinux2/external/package/**', 'retrolinux2/external/Config.in', 'retrolinux2/external/external.*', 'retrolinux2/external/board/users.txt', 'retrolinux2/external/board/post-build.sh') }}
+          key: out-v2-${{ env.BUILDROOT_TAG }}-${{ env.KNULLI_COMMIT }}-${{ steps.keys.outputs.overlay }}-${{ hashFiles('retrolinux2/external/configs/**', 'retrolinux2/external/package/**', 'retrolinux2/external/Config.in', 'retrolinux2/external/external.*', 'retrolinux2/external/board/users.txt', 'retrolinux2/external/board/post-build.sh') }}
 
       - name: Restore downloads and compiler cache
         if: steps.system.outputs.cache-hit != 'true'
@@ -83,8 +84,8 @@ jobs:
           path: |
             ~/br-dl
             ~/br-ccache
-          key: br-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
-          restore-keys: br-${{ env.BUILDROOT_TAG }}-
+          key: br-v2-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
+          restore-keys: br-v2-${{ env.BUILDROOT_TAG }}-
 
       - name: Build the root filesystem
         run: |
@@ -94,6 +95,9 @@ jobs:
           make -C "$HOME/buildroot" O="$HOME/out" BR2_EXTERNAL="$PWD/retrolinux2/external" \
             retrolinux2_rg35xxplus_defconfig
           grep -q '^BR2_PACKAGE_LIBRETRO_PCSX=y' "$HOME/out/.config"
+          grep -q '^BR2_PACKAGE_MALI_G31_FBDEV=y' "$HOME/out/.config"
+          grep -q '^BR2_PACKAGE_PPSSPP=y' "$HOME/out/.config"
+          grep -q '^BR2_PACKAGE_RETROARCH=y' "$HOME/out/.config"
           grep -q '^BR2_TOOLCHAIN_HEADERS_AT_LEAST="4.9"' "$HOME/out/.config"
           if [ '${{ steps.system.outputs.cache-hit }}' = true ]; then
             rm -rf "$HOME/out/target/usr/lib/retroui"
@@ -113,6 +117,12 @@ jobs:
           python3 retrolinux2/tests/check_keymap.py \
             upstream/knulli-linux/package/boot/uboot-h700/rg35xx-plus/boot_package/rg35xx-plus.dts
 
+      - name: Validate Mali module against the exact vendor kernel
+        run: |
+          python3 retrolinux2/image/vendor_kernel.py check \
+            upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img \
+            upstream/knulli-linux/board/allwinner/h700/fsoverlay/lib/modules/mali_kbase.ko
+
       - name: Inspect vendor USB gadget support
         run: |
           python3 retrolinux2/image/vendor_kernel.py config \
@@ -126,20 +136,24 @@ jobs:
             fi
           done
 
-      - name: Test emulators with the target binaries
+      - name: Test emulators and graphics payload
         run: |
-          set -o pipefail
+          set -euo pipefail
           target="$HOME/out/target"
+          test -x "$target/usr/bin/PPSSPP"
+          test -x "$target/usr/bin/retroarch"
+          test -f "$target/lib/modules/4.9.170/mali_kbase.ko"
+          test -e "$target/usr/lib/libmali.so"
           python3 retrolinux2/tests/make_test_roms.py "$HOME/roms"
           sh retrolinux2/tests/emulator-smoke.sh "$target/usr/bin/retrorun" \
             "$target/usr/lib/libretro" "$HOME/roms" "$HOME/smoke" \
             qemu-aarch64 -L "$target" 2>&1 | tee "$HOME/test.log"
+          qemu-aarch64 -L "$target" "$target/usr/bin/retroarch" --version
+          echo "PPSSPP and Mali files are installed; physical PSP/GPU rendering still needs device testing."
 
-      # The system alone, for updating a console without rewriting its card.
       - name: Test growing the games volume
         run: |
           set -o pipefail
-          # With the console's BusyBox and mkfs.fat, run through QEMU.
           target="$HOME/out/target"
           mkdir -p "$HOME/tools-target"
           for tool in od diff cp du df awk tr cat rm mkdir basename; do
@@ -214,4 +228,4 @@ jobs:
         run: |
           gh release create "retrolinux2-${GITHUB_RUN_NUMBER}" dist/* --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --title "Retro Linux 2.0 test image ${GITHUB_RUN_NUMBER}" \
-            --notes "RG35XX Plus only. Built and boot-tested in emulation; not verified on physical hardware."
+            --notes "RG35XX Plus only. Built and checked in CI; physical hardware testing is still required."

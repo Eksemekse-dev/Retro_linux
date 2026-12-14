@@ -14,7 +14,8 @@ class System:
     name: str
     core: str
     extensions: tuple
-    zipped: bool = True  # .zip archives are unpacked before launch
+    zipped: bool = True
+    runtime: str = "libretro"
 
 
 SYSTEMS = (
@@ -24,6 +25,8 @@ SYSTEMS = (
     System("gba", "Game Boy Advance", "mgba_libretro.so", (".gba",)),
     System("psx", "PlayStation", "pcsx_rearmed_libretro.so",
            (".cue", ".chd", ".pbp", ".m3u", ".iso"), zipped=False),
+    System("psp", "Sony PSP", "", (".iso", ".cso", ".pbp", ".chd", ".elf", ".prx"),
+           zipped=False, runtime="ppsspp"),
 )
 
 
@@ -64,14 +67,16 @@ def appimages() -> list:
 
 
 def appimage_problem(path) -> str:
-    """Why this file cannot run on the console; empty when it may."""
+    """Check that the AppImage is a 64-bit little-endian AArch64 ELF."""
     try:
         with open(path, "rb") as handle:
-            head = handle.read(20)
+            head = handle.read(64)
     except OSError:
         return "Nie można odczytać pliku."
     if len(head) < 20 or head[:4] != b"\x7fELF":
-        return "To nie jest plik AppImage."
+        return "To nie jest plik AppImage/ELF."
+    if head[4] != 2 or head[5] != 1:
+        return "AppImage musi być 64-bitowy i little-endian."
     machine = int.from_bytes(head[18:20], "little")
     if machine in (3, 62):
         return "Ten AppImage jest dla komputera PC (x86). Potrzebny jest ARM64 (aarch64)."

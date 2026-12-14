@@ -18,6 +18,9 @@ for file in \
   "$EXTERNAL/Config.in" \
   "$EXTERNAL/package/retro-ui/Config.in" \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
+  "$EXTERNAL/package/mali-g31-fbdev/mali-g31-fbdev.mk" \
+  "$EXTERNAL/package/ppsspp/ppsspp.mk" \
+  "$EXTERNAL/package/retroarch/retroarch.mk" \
   "$PROJECT/frontend/main.py" \
   "$PROJECT/ports/README.md" \
   "$PROJECT/scripts/refresh-port-permissions.sh" \
@@ -30,8 +33,12 @@ grep -q '^name: RETROLINUX2$' "$EXTERNAL/external.desc" \
   || fail "Buildroot external tree name is incorrect"
 grep -q 'BR2_PACKAGE_PYTHON3' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not depend on Python 3"
-# Reject an actual dependency declaration, not documentation explaining why
-# python-pygame is intentionally not used.
+grep -q 'BR2_PACKAGE_MALI_G31_FBDEV' "$EXTERNAL/Config.in" \
+  || fail "Mali-G31 package is not part of the external tree"
+grep -q 'BR2_PACKAGE_PPSSPP' "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig" \
+  || fail "PSP emulator is not enabled"
+grep -q 'BR2_PACKAGE_RETROARCH' "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig" \
+  || fail "RetroArch is not enabled"
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
@@ -51,12 +58,12 @@ make -C "$PROJECT/retrorun" >/dev/null || fail "retrorun does not compile"
 ui_shots="$(mktemp -d)"
 python3 "$PROJECT/tests/ui_test.py" "$ui_shots" || fail "Launcher UI test failed"
 python3 "$PROJECT/tests/mapper_test.py" || fail "Button mapper test failed"
+python3 "$PROJECT/tests/appimage_test.py" || fail "AppImage test failed"
 rm -rf "$ui_shots"
 make -C "$PROJECT/retrorun" clean >/dev/null
 
 grep -q '0755' "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
 
-# Exercise chmod behavior on nested folders without touching the real userdata.
 tmp_ports="$(mktemp -d)"
 trap 'rm -rf "$tmp_ports"' EXIT
 mkdir -p "$tmp_ports/category/nested-port"
@@ -70,5 +77,4 @@ bash "$PROJECT/scripts/refresh-port-permissions.sh" "$tmp_ports"
 [[ "$(stat -c '%a' "$tmp_ports/category/nested-port/port.ini")" == "644" ]] || fail "Port metadata permissions are incorrect"
 [[ "$(stat -c '%a' "$tmp_ports/category")" == "755" ]] || fail "Nested port directory permissions are incorrect"
 
-echo "Retro Linux 2.0 scaffold validation passed."
-echo "The firmware itself is built and boot-tested by retrolinux2-image.yml."
+echo "Retro Linux 2.0 source validation passed."
