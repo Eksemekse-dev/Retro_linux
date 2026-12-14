@@ -14,6 +14,7 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 - SDL2 audio plus ALSA userspace for speaker/headphone output, after the H700 codec/amplifier path is identified and tested.
 - SDL2 GameController/joystick input for the built-in gamepad, with configurable mappings.
 - Optional emulators discovered from persistent `/userdata/emulators/`; no emulator is required by the base system.
+- The X11 Buildroot package set includes only the system frontend; it does not build or bundle PPSSPP, RetroArch, `retrorun`, or libretro cores. `retro-emulators` is a manager only and discovers user-installed emulator files.
 - Recursive `ports/` catalog for `.sh` entry points and nested port folders; permission refresh sets directories and shell entry points executable without granting world-write or administrator privileges.
 - Persistent user data separated from the read-only system.
 - KNULLI H700 board files retained as a hardware reference until the new boot chain is independently validated.
