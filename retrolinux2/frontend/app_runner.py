@@ -20,21 +20,21 @@ class LaunchError(RuntimeError):
 
 
 def elf_machine(path: Path) -> int:
-    """Return ELF e_machine, rejecting non-ELF or truncated files."""
+    """Return ELF e_machine after validating a 64-bit AArch64-compatible ELF header."""
     try:
         with path.open("rb") as stream:
-            header = stream.read(20)
+            header = stream.read(64)
     except OSError as exc:
         raise LaunchError(f"Cannot read application: {exc}") from exc
 
-    if len(header) < 20 or header[:4] != b"\x7fELF":
+    if len(header) < 64 or header[:4] != b"\x7fELF":
         raise LaunchError("AppImage runtime is not a valid ELF executable.")
-    byte_order = header[5]
-    if byte_order == 1:
-        return struct.unpack("<H", header[18:20])[0]
-    if byte_order == 2:
-        return struct.unpack(">H", header[18:20])[0]
-    raise LaunchError("AppImage has an invalid ELF byte order.")
+    if header[4] != 2:
+        raise LaunchError("AppImage runtime is not a 64-bit ELF executable.")
+    if header[5] not in (1, 2) or header[6] != 1:
+        raise LaunchError("AppImage has an invalid ELF header.")
+    byte_order = "<" if header[5] == 1 else ">"
+    return struct.unpack(f"{byte_order}H", header[18:20])[0]
 
 
 def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], Path, dict[str, str]]:
@@ -60,13 +60,15 @@ def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], 
 
     suffix = app.suffix.lower()
     if suffix == ".sh":
-        command = ["/bin/sh", str(app)]
+        # Execute the script directly so its own shebang selects sh, bash, etc.
+        command = [str(app)]
     elif suffix == ".appimage":
-        # ELF e_machine 183 is AArch64. This firmware targets ARM64/H700.
         if elf_machine(app) != 183:
             raise LaunchError("This AppImage is not AArch64/ARM64; Retro Linux targets ARM64.")
         command = [str(app)]
-        if env.get("RETRO_APPIMAGE_EXTRACT_AND_RUN") == "1":
+        # H700 images may not provide FUSE. Extraction is the safe default;
+        # opt into FUSE only when the target image has a working FUSE setup.
+        if env.get("RETRO_APPIMAGE_USE_FUSE") != "1":
             command.append("--appimage-extract-and-run")
     else:
         raise LaunchError("Supported formats are .AppImage and .sh.")
