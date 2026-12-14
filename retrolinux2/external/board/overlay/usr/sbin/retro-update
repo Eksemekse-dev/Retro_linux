@@ -1,0 +1,59 @@
+#!/bin/sh
+# Install a system update sent by the Retro Linux iPhone app over the cable.
+# Only the system image is replaced: games, saves and settings are not touched.
+# The initramfs renames boot/knulli.update over boot/knulli at the next start.
+URL=${RETRO_UPDATE_URL:-http://127.0.0.1:1081/update}
+HEALTH_URL=${RETRO_UPDATE_HEALTH_URL:-http://127.0.0.1:1081/health}
+WAIT_SECONDS=${RETRO_UPDATE_WAIT_SECONDS:-300}
+WAIT_INTERVAL=${RETRO_UPDATE_WAIT_INTERVAL:-2}
+BOOT=${RETRO_BOOT:-/boot}
+part="$BOOT/boot/knulli.part"
+
+finish() {
+    rm -f "$part"
+    sync
+    mountpoint -q "$BOOT" && mount -o remount,ro "$BOOT" 2>/dev/null
+}
+fail() { echo "$*"; exit 1; }
+
+if mountpoint -q "$BOOT"; then
+    mount -o remount,rw "$BOOT" || fail "Nie można zapisać na karcie."
+fi
+trap finish EXIT
+rm -f "$part"
+
+echo "Oczekiwanie na iPhone'a. Odblokuj telefon i otwórz Retro Linux."
+elapsed=0
+while ! curl -fsS --noproxy '*' --connect-timeout 2 -m 3 -o /dev/null "$HEALTH_URL" >/dev/null 2>&1; do
+    [ "$elapsed" -lt "$WAIT_SECONDS" ] || fail "Nie wykryto serwera aktualizacji. Sprawdź kabel i aplikację."
+    if [ $((elapsed % 10)) -eq 0 ]; then echo "Nadal czekam na iPhone'a... (\${elapsed}s)"; fi
+    sleep "$WAIT_INTERVAL"
+    elapsed=$((elapsed + WAIT_INTERVAL))
+done
+
+echo "iPhone połączony. Pobieranie aktualizacji (postęp poniżej):"
+attempt=1
+while [ "$attempt" -le 3 ]; do
+    if curl -fS --noproxy '*' --connect-timeout 10 -m 900 --progress-bar -o "$part" "$URL"; then break; fi
+    rm -f "$part"
+    [ "$attempt" -lt 3 ] || fail "Transfer nie powiódł się po trzech próbach."
+    echo "Transfer przerwany. Ponawiam za 3 sekundy..."
+    sleep 3
+    attempt=$((attempt + 1))
+done
+
+echo "Sprawdzanie pliku..."
+size=$(wc -c < "$part")
+[ "$size" -gt 128 ] || fail "To nie jest plik aktualizacji."
+set -- $(tail -c 128 "$part" | tr -d '\0')
+[ "$1" = RETROLINUX-UPDATE1 ] || fail "To nie jest plik aktualizacji."
+[ "$2" = rg35xx-plus ] || fail "Aktualizacja jest dla innej konsoli."
+[ "$4" = "$((size - 128))" ] || fail "Plik jest niepełny."
+[ "$(head -c 4 "$part")" = hsqs ] || fail "Zły format systemu."
+[ "$(head -c "$4" "$part" | sha256sum | cut -d' ' -f1)" = "$3" ] ||
+    fail "Plik jest uszkodzony (zła suma kontrolna)."
+
+sync
+mv -f "$part" "$BOOT/boot/knulli.update" || fail "Nie można zapisać aktualizacji."
+sync
+echo "Gotowe. Konsola uruchomi się ponownie."

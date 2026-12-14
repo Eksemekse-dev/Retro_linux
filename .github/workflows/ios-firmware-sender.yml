@@ -1,0 +1,89 @@
+name: Build iOS firmware sender
+
+# This workflow is built from retrolinux2-bootable; keep it independent of X11 branches.
+
+on:
+  push:
+    branches: [feature/x11-appimage-launcher]
+    paths:
+      - "ios/FirmwareSender/**"
+      - "retrolinux2/image/make-update.py"
+      - "retrolinux2/external/board/overlay/usr/sbin/retro-update"
+      - "retrolinux2/tests/update-test.sh"
+      - ".github/workflows/ios-firmware-sender.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-firmware-sender-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # The same server code, run on the Mac and used through curl.
+      - name: Test the proxy server
+        run: |
+          set -euo pipefail
+          swiftc -swift-version 5 -o "$RUNNER_TEMP/proxy-test" \
+            ios/FirmwareSender/Sources/ProxyServer.swift \
+            ios/FirmwareSender/Sources/UpdateServer.swift ios/FirmwareSender/Tests/main.swift
+          "$RUNNER_TEMP/proxy-test" &
+          server=$!
+          trap 'kill $server' EXIT
+          sleep 3
+          fetch() { curl -sS -m 20 --socks5-hostname 127.0.0.1:17080 -o /dev/null -w '%{http_code}\n' "$1"; }
+          test "$(fetch http://connectivitycheck.gstatic.com/generate_204)" = 204
+          test "$(fetch https://github.com/)" = 200
+          echo "::notice title=Proxy test::HTTP and HTTPS through the proxy work"
+          # The update server must hand out the very bytes it was given.
+          curl -sS -m 20 -f -o "$RUNNER_TEMP/received" http://127.0.0.1:17081/update
+          cmp "$RUNNER_TEMP/received" /tmp/proxy-test.update
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/FirmwareSender
+        run: xcodegen generate
+
+      - name: Build unsigned iOS application
+        working-directory: ios/FirmwareSender
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RetroLinuxFirmwareSender.xcodeproj \
+            -scheme RetroLinuxFirmwareSender \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/RetroLinuxFirmwareSender.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/RetroLinux-Firmware-Sender-unsigned.ipa" Payload)
+          shasum -a 256 RetroLinux-Firmware-Sender-unsigned.ipa > RetroLinux-Firmware-Sender-unsigned.ipa.sha256
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: retro-linux-ios-firmware-sender-unsigned
+          path: |
+            RetroLinux-Firmware-Sender-unsigned.ipa
+            RetroLinux-Firmware-Sender-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
