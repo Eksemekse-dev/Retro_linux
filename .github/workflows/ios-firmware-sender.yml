@@ -28,7 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           swiftc -swift-version 5 -o "$RUNNER_TEMP/proxy-test" \
-            ios/FirmwareSender/Sources/ProxyServer.swift ios/FirmwareSender/Tests/main.swift
+            ios/FirmwareSender/Sources/ProxyServer.swift \
+            ios/FirmwareSender/Sources/UpdateServer.swift ios/FirmwareSender/Tests/main.swift
           "$RUNNER_TEMP/proxy-test" &
           server=$!
           trap 'kill $server' EXIT
@@ -37,6 +38,9 @@ jobs:
           test "$(fetch http://connectivitycheck.gstatic.com/generate_204)" = 204
           test "$(fetch https://github.com/)" = 200
           echo "::notice title=Proxy test::HTTP and HTTPS through the proxy work"
+          # The update server must hand out the very bytes it was given.
+          curl -sS -m 20 -f -o "$RUNNER_TEMP/received" http://127.0.0.1:17081/update
+          cmp "$RUNNER_TEMP/received" /tmp/proxy-test.update
 
       - name: Install XcodeGen
         run: brew install xcodegen

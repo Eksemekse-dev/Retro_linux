@@ -261,6 +261,7 @@ class App:
                      {"connected": "Połączono", "no_app": "Otwórz aplikację",
                       "no_device": "Brak iPhone'a"}.get(device.iphone_proxy_status(), "—"),
                      detail="Kabel USB • aplikacja Retro Linux na iPhonie"),
+                Item("Aktualizacja z iPhone", self.iphone_update, detail="Plik .update • gry i zapisy zostają"),
                 Item(self.t("sound"), self.sound_test),
                 Item(self.t("buttons"), self.button_test),
                 Item(self.t("perms"), self.permissions),
@@ -288,6 +289,37 @@ class App:
         device.command("/etc/init.d/S23iphone-internet", "restart")
         self.input.drain()
         self.message("Internet z iPhone", self.tail(paths.LOGS / "iphone-internet.log", 8))
+
+    def iphone_update(self) -> None:
+        index = 0
+        while not self.quit:
+            hint = "W aplikacji na iPhonie wybierz plik .update"
+            self.draw_list("Zaktualizować system?",
+                           [Item(self.t("no"), detail=hint), Item(self.t("yes"), detail=hint)], index)
+            pressed = self.input.poll(15.0)
+            if "b" in pressed or ("a" in pressed and index == 0):
+                return
+            if "a" in pressed:
+                break
+            if "up" in pressed or "down" in pressed:
+                index ^= 1
+        if self.quit:
+            return
+        self.message("Aktualizacja z iPhone", [
+            "Pobieram i sprawdzam plik...", "Nie wyłączaj konsoli i nie odłączaj kabla."
+        ], wait=False)
+        log = paths.LOGS / "update.log"
+        try:
+            with open(log, "wb") as output:
+                result = subprocess.run(["/usr/sbin/retro-update"], stdout=output,
+                                        stderr=subprocess.STDOUT, timeout=960)
+            code = result.returncode
+        except (OSError, subprocess.SubprocessError):
+            code = 1
+        self.input.drain()
+        self.message("Aktualizacja z iPhone", self.tail(log, 6))
+        if code == 0:
+            self.shutdown("reboot")
 
     def permissions(self) -> None:
         paths.PORTS.mkdir(parents=True, exist_ok=True)

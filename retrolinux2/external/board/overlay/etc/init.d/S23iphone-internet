@@ -2,6 +2,7 @@
 # Internet from an iPhone over the USB cable, without the ipheth kernel driver.
 #   usbmuxd  talks to the iPhone from user space and pairs ("Trust")
 #   iproxy   forwards 127.0.0.1:1080 to the SOCKS5 proxy in the Retro Linux app
+#            and 127.0.0.1:1081 to its update file (see retro-update)
 # Programs use it as socks5h://127.0.0.1:1080.
 LOG=/userdata/logs/iphone-internet.log
 STATUS=/run/iphone-internet-status
@@ -23,6 +24,19 @@ probe() {
     curl -s -m 6 -x "$PROXY" -o /dev/null http://connectivitycheck.gstatic.com/generate_204
 }
 
+# The console forgets the time when it is off, and https:// needs it. UDP
+# (NTP) cannot use the proxy, so take the date from a web server's answer.
+set_clock() {
+    now=$(curl -sI -m 8 -x "$PROXY" http://connectivitycheck.gstatic.com/generate_204 |
+        tr -d '\r' | awk 'tolower($1) == "date:" {
+            m = (index("JanFebMarAprMayJunJulAugSepOctNovDec", $4) + 2) / 3
+            printf "%s-%02d-%02d %s", $5, m, $3, $6 }')
+    [ -n "$now" ] || return 1
+    date -u -s "$now" >/dev/null || return 1
+    hwclock -w -u 2>/dev/null
+    log "Zegar ustawiony: $(date '+%Y-%m-%d %H:%M')"
+}
+
 set_status() {
     [ "$(cat "$STATUS" 2>/dev/null)" = "$1" ] && return
     echo "$1" > "$STATUS"
@@ -40,6 +54,7 @@ watch() {
         if ! apple_present; then
             set_status no_device
         elif probe; then
+            [ "$(cat "$STATUS" 2>/dev/null)" = connected ] || set_clock
             set_status connected
             pause=15
         else
@@ -56,7 +71,7 @@ start_services() {
     # iproxy and curl meet on 127.0.0.1.
     ip link set lo up >> "$LOG" 2>&1
     usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
-    iproxy -s 127.0.0.1 1080:17080 </dev/null >/userdata/logs/iproxy.log 2>&1 &
+    iproxy -s 127.0.0.1 1080:17080 1081:17081 </dev/null >/userdata/logs/iproxy.log 2>&1 &
     echo $! > "$IPROXY_PID"
     watch </dev/null >/dev/null 2>&1 &
     echo $! > "$WATCH_PID"

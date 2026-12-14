@@ -8,14 +8,12 @@ The "Internet" tab runs a SOCKS5 proxy on the iPhone's loopback port 17080. On t
 
 Only programs that use the proxy get Internet access (TCP): `curl`, and ports started from the launcher (`ALL_PROXY` is set for them). `ping`, UDP and programs without proxy support do not. Not yet verified on physical hardware.
 
+## System updates
+
+The "Aktualizacja" tab takes a `.update` file (artifact `retrolinux2-update` of the image workflow; unzip it first) and serves it on loopback port 17081. On the console, Settings, "Aktualizacja z iPhone" downloads it, verifies its SHA-256 and installs the new system at the next start. Games, saves and settings stay. The kernel and bootloader are not updated this way.
+
 ## Build
 
 GitHub Actions workflow: `.github/workflows/ios-firmware-sender.yml`.
 
 The workflow builds an **unsigned IPA** on a macOS runner and uploads it as an Actions artifact. An unsigned IPA is a build artifact, not directly installable on a normal iPhone. Installation requires signing with an Apple Developer certificate and a matching provisioning profile.
-
-## Current limitations
-
-- The app accepts `.update` packages only. It deliberately rejects raw `.img` images; writing a whole SD-card image while the console is booted from that same card is unsafe.
-- This app does not itself create a USB connection. The RG35XX Plus must expose a compatible USB mass-storage volume to iOS. The existing RNDIS USB gadget is not a mass-storage implementation, and simultaneous gadget-function support has not been verified on the stock H700 kernel.
-- The console-side USB mass-storage gadget and a verified, atomic `.update` installer are not yet implemented. Until those components exist and are tested on the hardware, this app is only the iOS file-selection/export front end; it does not complete a firmware update.

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Pack an update and install it into a fake boot partition. A damaged file
+# must be refused and must leave nothing behind.
+set -eu
+project=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/boot/boot"
+{ printf 'hsqs'; head -c 100000 /dev/urandom; } > "$work/rootfs"
+python3 "$project/image/make-update.py" "$work/rootfs" "$work/good.update"
+run() {
+    RETRO_BOOT="$work/boot" RETRO_UPDATE_URL="file://$work/$1" \
+        sh "$project/external/board/overlay/usr/sbin/retro-update"
+}
+cp "$work/good.update" "$work/bad.update"
+printf 'XXXX' | dd of="$work/bad.update" bs=1 seek=5000 conv=notrunc 2>/dev/null
+head -c 50000 "$work/good.update" > "$work/short.update"
+for file in bad.update short.update rootfs missing; do
+    if run "$file"; then echo "FAIL: $file was accepted"; exit 1; fi
+    [ -z "$(ls "$work/boot/boot")" ] || { echo "FAIL: $file left files"; exit 1; }
+done
+run good.update
+cmp "$work/good.update" "$work/boot/boot/knulli.update"
+echo "update test passed"

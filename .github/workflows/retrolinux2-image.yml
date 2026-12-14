@@ -135,6 +135,22 @@ jobs:
             "$target/usr/lib/libretro" "$HOME/roms" "$HOME/smoke" \
             qemu-aarch64 -L "$target" 2>&1 | tee "$HOME/test.log"
 
+      # The system alone, for updating a console without rewriting its card.
+      - name: Make the update file
+        run: |
+          set -o pipefail
+          sh retrolinux2/tests/update-test.sh 2>&1 | tee "$HOME/test.log"
+          mkdir -p dist-update
+          python3 retrolinux2/image/make-update.py "$HOME/out/images/rootfs.squashfs" \
+            "dist-update/retrolinux-${GITHUB_RUN_NUMBER}.update"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrolinux2-update
+          path: dist-update/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Assemble and check the SD card image
         run: |
           set -o pipefail

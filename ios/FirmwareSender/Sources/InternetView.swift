@@ -1,9 +1,7 @@
 import SwiftUI
-import UIKit
 
 struct InternetView: View {
-    @StateObject private var proxy = ProxyServer()
-    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var proxy: ProxyServer
 
     var body: some View {
         VStack(spacing: 18) {
@@ -22,12 +20,5 @@ struct InternetView: View {
         }
         .padding()
         .padding(.top, 28)
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-            proxy.start()
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active { proxy.start() }
-        }
     }
 }
