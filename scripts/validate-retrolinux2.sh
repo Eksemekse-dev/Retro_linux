@@ -20,8 +20,10 @@ for file in \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
   "$PROJECT/frontend/main.py" \
   "$PROJECT/frontend/app_runner.py" \
+  "$PROJECT/frontend/emulator_manager.py" \
   "$PROJECT/scripts/run-app.sh" \
   "$PROJECT/tests/test_app_runner.py" \
+  "$PROJECT/tests/test_emulator_manager.py" \
   "$PROJECT/tests/update-test.sh" \
   "$PROJECT/image/make-update.py" \
   "$PROJECT/external/board/overlay/usr/sbin/retro-update" \
@@ -41,13 +43,11 @@ grep -q 'BR2_PACKAGE_SDL2' "$EXTERNAL/package/retro-ui/Config.in" \
 grep -q 'BR2_PACKAGE_SDL2_TTF' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not select SDL2_ttf"
 
-# Reject an actual dependency declaration, not documentation explaining why
-# python-pygame is intentionally not used.
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
 
-python3 -m py_compile "$PROJECT/frontend/main.py" "$PROJECT/frontend/app_runner.py"
+python3 -m py_compile "$PROJECT/frontend/main.py" "$PROJECT/frontend/app_runner.py" "$PROJECT/frontend/emulator_manager.py"
 PYTHONPATH="$PROJECT" python3 -m unittest discover -s "$PROJECT/tests" -p 'test_*.py' -v
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
@@ -59,9 +59,9 @@ bash "$PROJECT/tests/update-test.sh"
 grep -q 'SDL_INIT_AUDIO' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL audio"
 grep -q 'SDL_INIT_GAMECONTROLLER' "$PROJECT/frontend/main.py" || fail "Frontend does not initialize SDL game-controller input"
 grep -q 'app_runner.py' "$EXTERNAL/package/retro-ui/retro-ui.mk" || fail "X11 application launcher is not installed by Buildroot"
+grep -q 'emulator_manager.py' "$EXTERNAL/package/retro-ui/retro-ui.mk" || fail "Emulator manager is not installed by Buildroot"
 grep -q '0755' "$PROJECT/ports/README.md" || fail "Safe executable permissions are not documented"
 
-# Exercise chmod behavior on nested folders without touching the real userdata.
 tmp_ports="$(mktemp -d)"
 trap 'rm -rf "$tmp_ports"' EXIT
 mkdir -p "$tmp_ports/category/nested-port"
