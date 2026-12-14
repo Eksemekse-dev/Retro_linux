@@ -1,5 +1,7 @@
 name: Build iOS firmware sender
 
+# This workflow is built from retrolinux2-bootable; keep it independent of X11 branches.
+
 on:
   push:
     branches: [main, retrolinux2-bootable]
