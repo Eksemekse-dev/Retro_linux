@@ -49,7 +49,7 @@ class EmulatorManagerTests(unittest.TestCase):
 
     def test_libretro_requires_core_placeholder(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = self.make_emulator(tmp, args="retroarch -L {emulator} {game}", kind="libretro")
+            folder = self.make_emulator(tmp, args="retroarch -L {core} {game}", kind="libretro")
             emu = load_emulator(folder)
             self.assertEqual(emu.kind, "libretro")
 
