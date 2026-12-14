@@ -14,11 +14,9 @@ The build reuses pinned H700 boot assets and vendor modules. Do not flash an exp
 
 ## X11 application support
 
-The X11 feature branch's application runner and optional emulator manager are integrated into the Buildroot `retro-ui` package:
+The X11 application runner is integrated into the Buildroot `retro-ui` package. `/usr/bin/retro-run-app` launches trusted AArch64 AppImages or shell scripts. CI runs its unit tests before building the root filesystem.
 
-- `/usr/bin/retro-run-app` launches trusted AArch64 AppImages or shell scripts.
-- `/usr/bin/retro-emulators` lists and launches emulators installed under `/userdata/emulators/`.
-- CI runs unit tests for both tools before building the root filesystem.
+**The base image is emulator-free.** Buildroot does not build PPSSPP, RetroArch, `retrorun`, or any libretro cores (including Game Boy / Game Boy Advance cores). Emulator smoke tests are not part of this image pipeline.
 
 **This is not a complete X11 desktop.** The application runner requires an existing X11 session and a valid `DISPLAY`. This image configuration does not yet install or start Xorg, an X11 window manager, or an X11 session. AppImage support is therefore not usable on a fresh boot until that separate graphics/session integration is implemented and validated.
 

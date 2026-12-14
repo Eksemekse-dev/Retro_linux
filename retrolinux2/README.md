@@ -10,10 +10,10 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 
 - Buildroot for the minimal userspace.
 - Python 3 for the launcher and system management.
+- Emulator-free base image: no PPSSPP, RetroArch, libretro cores, or emulator binaries are built.
 - SDL2/SDL2_ttf system libraries accessed through Python `ctypes` (avoids depending on the removed Buildroot `python-pygame` package).
 - SDL2 audio plus ALSA userspace for speaker/headphone output, after the H700 codec/amplifier path is identified and tested.
 - SDL2 GameController/joystick input for the built-in gamepad, with configurable mappings.
-- Independent emulator processes, with per-platform ROM directories.
 - Recursive `ports/` catalog for `.sh` entry points and nested port folders; permission refresh sets directories and shell entry points executable without granting world-write or administrator privileges.
 - Persistent user data separated from the read-only system.
 - KNULLI H700 board files retained as a hardware reference until the new boot chain is independently validated.
@@ -24,7 +24,6 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 /userdata/
   roms/
   bios/
-  emulators/
   ports/
     *.sh
     <category>/<port-name>/*.sh
