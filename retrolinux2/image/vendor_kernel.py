@@ -93,6 +93,25 @@ def module_versions(path):
     raise SystemExit(path + ": no __versions section")
 
 
+def module_imports(path):
+    """Names of the symbols the module expects the kernel to provide."""
+    module = open(path, "rb").read()
+    shoff, = struct.unpack_from("<Q", module, 0x28)
+    size, count, _ = struct.unpack_from("<HHH", module, 0x3a)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", module, shoff + size * i) for i in range(count)]
+    for section in sections:
+        if section[1] == 2:  # SHT_SYMTAB
+            strings = sections[section[6]][4]
+            names = set()
+            for offset in range(section[4] + 24, section[4] + section[5], 24):
+                name, _, _, index = struct.unpack_from("<IBBH", module, offset)
+                if index == 0 and name:
+                    start = strings + name
+                    names.add(module[start:module.index(b"\0", start)].decode())
+            return names
+    raise SystemExit(path + ": no symbol table")
+
+
 def main():
     if len(sys.argv) < 3 or sys.argv[1] not in ("config", "check"):
         raise SystemExit(__doc__)
@@ -104,7 +123,10 @@ def main():
     failed = False
     for path in sys.argv[3:]:
         imports = module_versions(path)
-        bad = sorted(name for name, crc in imports.items() if crcs.get(name) != crc)
+        # A symbol without a recorded checksum is refused at load time too.
+        unversioned = module_imports(path) - set(imports)
+        bad = sorted({name for name, crc in imports.items() if crcs.get(name) != crc}
+                     | unversioned)
         if bad:
             failed = True
             print("::error title=Module does not match the vendor kernel::%s: %d of %d: %s"

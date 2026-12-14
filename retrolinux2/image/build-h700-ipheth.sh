@@ -18,9 +18,21 @@ python3 "$here/vendor_kernel.py" config "$boot" > "$kernel/.config"
 build() { make -C "$kernel" ARCH=arm64 CROSS_COMPILE="$cross" LOCALVERSION= "$@"; }
 build olddefconfig
 grep -qx 'CONFIG_USB_IPHETH=m' "$kernel/.config"
-# vmlinux first: its symbol checksums (Module.symvers) go into the module.
-build -j"$(nproc)" vmlinux
 build -j"$(nproc)" modules_prepare
+# The module needs the symbol checksums of the kernel sources. The public
+# sources lack some vendor drivers that this configuration names, so build
+# what can be built (-k) and collect the checksums from the object files.
+if ! build -k -j"$(nproc)" vmlinux > "$kernel/vmlinux.log" 2>&1; then
+    errors="$(grep -E 'error:|Error [0-9]|No rule to make' "$kernel/vmlinux.log" | head -n 8 |
+        cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+    echo "::warning title=Kernel sources are incomplete::$errors"
+    find "$kernel" -name '*.o' ! -name 'vmlinux*' -print0 |
+        xargs -0 "${cross}nm" 2>/dev/null |
+        awk '$2 == "A" && $3 ~ /^__crc_/ && !seen[$3]++ {
+            printf "0x%s\t%s\tvmlinux\tEXPORT_SYMBOL\n", substr($1, length($1) - 7), substr($3, 7) }' \
+        > "$kernel/Module.symvers"
+    echo "Collected $(wc -l < "$kernel/Module.symvers") symbol checksums."
+fi
 build -j"$(nproc)" M=drivers/net/usb modules
 python3 "$here/vendor_kernel.py" check "$boot" "$kernel/drivers/net/usb/ipheth.ko"
 cp "$kernel/drivers/net/usb/ipheth.ko" "$output"

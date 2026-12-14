@@ -140,7 +140,7 @@ jobs:
           CROSS_COMPILE="$HOME/out/host/bin/aarch64-buildroot-linux-gnu-" \
             bash retrolinux2/image/build-h700-ipheth.sh "$HOME/kernel" \
               "$PWD/upstream/knulli-linux/board/allwinner/h700/rg35xx-plus/partitions/boot.img" \
-              "$HOME/ipheth.ko"
+              "$HOME/ipheth.ko" 2>&1 | tee "$HOME/test.log" | grep --line-buffered '::\|checksum'
 
       - name: Save the iPhone module
         if: steps.kernel.outputs.cache-hit != 'true'
