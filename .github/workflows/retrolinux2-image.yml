@@ -88,6 +88,13 @@ jobs:
           key: br-v2-${{ env.BUILDROOT_TAG }}-${{ hashFiles('retrolinux2/external/**') }}
           restore-keys: br-v2-${{ env.BUILDROOT_TAG }}-
 
+      - name: Test X11 app launcher and emulator manager
+        run: |
+          set -euo pipefail
+          cd retrolinux2
+          python3 -m unittest discover -s tests -p 'test_app_runner.py'
+          python3 -m unittest discover -s tests -p 'test_emulator_manager.py'
+
       - name: Build the root filesystem
         run: |
           set -o pipefail

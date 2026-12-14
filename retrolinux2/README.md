@@ -4,7 +4,7 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 
 ## Status
 
-**Architecture and source scaffold only. Not bootable yet.** The existing KNULLI-based build remains untouched. Hardware boot integration, kernel/device-tree selection, storage layout, speaker/audio, gamepad, Wi-Fi, suspend/resume, controller mapping, ports runtime and emulator validation are still required.
+**CI image build is implemented, but hardware boot is not yet verified.** The `retrolinux2-image.yml` workflow builds the Buildroot root filesystem and assembles an RG35XX Plus SD image. A successful CI artifact is not proof of a working device image; display, audio, controls, Wi-Fi, storage, shutdown and thermals still require physical testing.
 
 ## Design
 
@@ -38,7 +38,7 @@ Independent lightweight firmware initiative for the Anbernic RG35XX Plus (Allwin
 
 ## Current limitations
 
-This scaffold does not yet contain a validated RG35XX Plus defconfig or a bootable image. Do not flash it to a console. Audio, controls and port execution are design requirements, not verified hardware features. AppImage support is not assumed: standard AppImages are commonly built for x86_64 and desktop Linux, while this target is ARM64 with a minimal root filesystem. The future app manager must inspect architecture and runtime dependencies before accepting an application.
+The RG35XX Plus Buildroot defconfig and SD image assembly workflow are present, but do not flash an artifact until the image workflow passes and the image is inspected. Audio, controls and port execution remain unverified on hardware. The X11 application launcher accepts only AArch64 AppImages and shell scripts, and requires an already-running X11 server; this repository does not yet package or start Xorg, so the launcher alone does not provide an X11 desktop.
 
 See [architecture](../docs/retrolinux2-architecture.md) for the implementation plan and [ports scaffold](ports/README.md) for the port format.
 
