@@ -1,0 +1,70 @@
+#!/bin/sh
+# Manage the single H700 USB-C OTG port mode: iphone | adb | rndis.
+set -eu
+
+CONFIG_DIR=${RETRO_CONFIG_DIR:-/userdata/config}
+MODE_FILE="$CONFIG_DIR/usb-mode"
+INIT_DIR=${RETRO_INIT_DIR:-/etc/init.d}
+
+valid_mode() {
+    case "$1" in
+        iphone|adb|rndis) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+get_mode() {
+    if [ -f "$MODE_FILE" ]; then
+        m=$(tr -d ' \r\n' < "$MODE_FILE" 2>/dev/null || true)
+        if valid_mode "$m"; then
+            printf '%s\n' "$m"
+            return 0
+        fi
+    fi
+    printf 'iphone\n'
+}
+
+set_mode() {
+    target="$1"
+    valid_mode "$target" || {
+        echo "Nieznany tryb USB: $target (użyj: iphone, adb, rndis)" >&2
+        return 2
+    }
+    mkdir -p "$CONFIG_DIR"
+    tmp="$MODE_FILE.tmp"
+    printf '%s\n' "$target" > "$tmp"
+    mv -f "$tmp" "$MODE_FILE"
+
+    [ -x "$INIT_DIR/S22usb-internet" ] && "$INIT_DIR/S22usb-internet" stop >/dev/null 2>&1 || true
+    [ -x "$INIT_DIR/S23iphone-internet" ] && "$INIT_DIR/S23iphone-internet" stop >/dev/null 2>&1 || true
+    [ -x "$INIT_DIR/S24adbd" ] && "$INIT_DIR/S24adbd" stop >/dev/null 2>&1 || true
+
+    case "$target" in
+        iphone) [ -x "$INIT_DIR/S23iphone-internet" ] && "$INIT_DIR/S23iphone-internet" start ;;
+        adb)    [ -x "$INIT_DIR/S24adbd" ] && "$INIT_DIR/S24adbd" start ;;
+        rndis)  [ -x "$INIT_DIR/S22usb-internet" ] && "$INIT_DIR/S22usb-internet" start ;;
+    esac
+    printf '%s\n' "$target"
+}
+
+case "${1:-get}" in
+    get)
+        get_mode
+        ;;
+    set)
+        set_mode "${2:-}"
+        ;;
+    status)
+        mode=$(get_mode)
+        case "$mode" in
+            iphone) state=$(cat /run/iphone-internet-status 2>/dev/null || echo unknown) ;;
+            adb)    state=$(cat /run/adbd-status 2>/dev/null || echo unknown) ;;
+            rndis)  state=$(cat /run/usb-internet-status 2>/dev/null || echo unknown) ;;
+        esac
+        printf '%s:%s\n' "$mode" "$state"
+        ;;
+    *)
+        echo "Usage: retro-usb-mode {get|set <iphone|adb|rndis>|status}" >&2
+        exit 2
+        ;;
+esac

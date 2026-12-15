@@ -4,7 +4,7 @@ import struct
 import tempfile
 import unittest
 
-from frontend.app_runner import LaunchError, prepare_launch
+from frontend.app_runner import LaunchError, elf_machine, main, prepare_launch
 
 
 def make_elf(path: Path, machine: int, elf_class: int = 2, byte_order: int = 1):
@@ -19,6 +19,18 @@ def make_elf(path: Path, machine: int, elf_class: int = 2, byte_order: int = 1):
 
 
 class AppRunnerTests(unittest.TestCase):
+    def test_command_line_the_menu_uses_runs_the_program_with_extra_arguments(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "show.sh"
+            output = Path(folder) / "out"
+            script.write_text(f'#!/bin/sh\necho "$@" > {output}\n')
+            script.chmod(0o755)
+            os.environ["DISPLAY"] = ":0"
+            self.assertEqual(main(["--confirm", str(script), "--no-sandbox", "http://x"]), 0)
+            self.assertEqual(output.read_text().strip(), "--no-sandbox http://x")
+            with self.assertRaises(SystemExit):
+                main([str(script)])  # without --confirm it must refuse
+
     def test_shell_script_preserves_its_shebang_and_x11_environment(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "demo.sh"
@@ -73,6 +85,34 @@ class AppRunnerTests(unittest.TestCase):
             make_elf(app, 183)
             command, _, _ = prepare_launch(app, {"DISPLAY": ":0", "RETRO_APPIMAGE_USE_FUSE": "1"})
             self.assertEqual(command, [str(app.resolve())])
+
+
+    def test_appimage_uses_userdata_tmpdir_instead_of_tmpfs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "demo.AppImage"
+            make_elf(app, 183)
+            userdata = root / "userdata"
+            userdata.mkdir()
+            _, _, env = prepare_launch(
+                app,
+                {"DISPLAY": ":0", "TMPDIR": "/tmp", "RETRO_USERDATA": str(userdata)},
+            )
+            self.assertTrue(env["TMPDIR"].endswith("/cache/appimages/tmp"))
+            self.assertTrue(Path(env["TMPDIR"]).is_dir())
+
+    def test_appimage_preserves_explicit_custom_tmpdir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app = root / "demo.AppImage"
+            make_elf(app, 183)
+            custom_tmp = root / "custom-tmp"
+            custom_tmp.mkdir()
+            _, _, env = prepare_launch(
+                app,
+                {"DISPLAY": ":0", "TMPDIR": str(custom_tmp), "RETRO_USERDATA": str(root)},
+            )
+            self.assertEqual(env["TMPDIR"], str(custom_tmp))
 
 
 if __name__ == "__main__":

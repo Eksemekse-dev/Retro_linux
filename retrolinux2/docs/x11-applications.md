@@ -1,31 +1,32 @@
 # X11 application launching
 
-Retro Linux 2.0 installs a command-line launcher for user-selected `.AppImage`
-and `.sh` files as `/usr/bin/retro-run-app`:
+Retro Linux 2.0 provides a command-line launcher for user-selected `.AppImage`
+and `.sh` files. In the Buildroot target it is installed as
+`/usr/bin/retro-run-app`:
 
 ```sh
 retro-run-app --confirm /userdata/apps/example.sh
 retro-run-app --confirm /userdata/apps/example.AppImage
 ```
 
-The launcher requires an already-running X11 server and a valid `DISPLAY`.
-It preserves session variables such as `XAUTHORITY`, `XDG_RUNTIME_DIR` and
-D-Bus settings, and defaults common GUI toolkits to their X11 backends.
+For a source checkout, use `retrolinux2/scripts/run-app.sh` or run
+`python3 retrolinux2/frontend/app_runner.py --confirm <file>`.
 
-AppImages must be 64-bit AArch64/ARM64 ELF files. x86/x86_64 and 32-bit ARM
-AppImages are rejected. Unless `RETRO_APPIMAGE_USE_FUSE=1` is set, the runner
-uses `--appimage-extract-and-run` because FUSE is not guaranteed on the H700
-target. The AppImage still needs a compatible runtime and writable temporary
-storage.
+## Requirements
 
-Applications run as the current unprivileged user. The launcher is not a
-security sandbox: shell scripts and AppImages can execute arbitrary code with
-that user's permissions. Only run files you trust, and do not invoke the
-launcher with sudo or as root.
+- An X11 server must already be running. The launcher does not start Xorg or another X server.
+- The session must export a valid `DISPLAY`; preserve `XAUTHORITY` when the X server requires an authorization cookie.
+- Applications run as the current unprivileged user. Do not run this launcher with sudo or as root.
+- The selected file must be a regular executable file. Review its source and trust it before passing `--confirm`; shell scripts and AppImages can execute arbitrary code as the current user.
+- Shell scripts are executed directly, so their shebang selects the interpreter (for example `/bin/sh` or `/bin/bash`).
+- AppImages must contain a 64-bit AArch64/ARM64 ELF runtime. x86/x86_64 and 32-bit ARM AppImages are rejected.
 
-## Important limitation
+## AppImage runtime mode
 
-This package provides the application runner, not the X11 server. The current
-RG35XX Plus image configuration does not yet install or start Xorg, a window
-manager, or an X11 session. The runner cannot display anything until a separate
-X11 session is implemented and verified on the device.
+The launcher defaults to `--appimage-extract-and-run` because the H700 target may not have a working FUSE setup. This mode still requires a compatible AppImage runtime and writable temporary storage. If FUSE has been configured and verified on the target, set `RETRO_APPIMAGE_USE_FUSE=1` to use the normal AppImage mount path instead.
+
+The launcher inherits the current session environment, including `DISPLAY`, `XAUTHORITY`, `XDG_RUNTIME_DIR`, and D-Bus variables when present. It defaults common GUI toolkit selectors to X11 (`GDK_BACKEND=x11`, `QT_QPA_PLATFORM=xcb`, and `SDL_VIDEODRIVER=x11`) without overriding values explicitly configured by the session.
+
+## Current project limitation
+
+Retro Linux 2.0 is still a source scaffold. The repository does not yet provide a verified H700 Xorg package configuration, display server startup service, or bootable image. The packaged launcher can use an existing X11 session, but it does not by itself make the firmware an X11 desktop. Applications frontend integration and physical RG35XX Plus testing remain future work.

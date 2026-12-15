@@ -3,7 +3,7 @@ name: Build Retro Linux 2.0 image
 
 on:
   push:
-    branches: [main, retrolinux2-bootable]
+    branches: [main, retrolinux2-bootable, feature/x11-iphone-files-adb-browser]
     paths:
       - "retrolinux2/**"
       - ".github/workflows/retrolinux2-image.yml"
@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           cd retrolinux2
-          python3 -m unittest discover -s tests -p 'test_app_runner.py'
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Build the root filesystem
         run: |
@@ -111,7 +111,16 @@ jobs:
             rm -rf "$HOME/out/target/usr/lib/retroui"
             make -C "$HOME/out" retro-ui-dirclean
           fi
-          make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" | grep --line-buffered '>>>'
+          total=$(make -C "$HOME/out" show-build-order 2>/dev/null | wc -w)
+          echo "Pakietów do zbudowania: $total"
+          make -C "$HOME/out" -j"$(nproc)" 2>&1 | tee "$HOME/build.log" |
+            bash scripts/build-progress.sh "$total" | tee "$HOME/progress.log"
+          # The pipeline's status is the last command's; look at make itself.
+          [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
+          {
+            echo "### Budowanie systemu"
+            tail -n 1 "$HOME/progress.log"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the built system
         if: steps.system.outputs.cache-hit != 'true'

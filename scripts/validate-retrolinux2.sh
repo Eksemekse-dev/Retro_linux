@@ -20,6 +20,14 @@ for file in \
   "$EXTERNAL/package/retro-ui/retro-ui.mk" \
   "$EXTERNAL/package/mali-g31-fbdev/mali-g31-fbdev.mk" \
   "$PROJECT/frontend/main.py" \
+  "$PROJECT/frontend/app_runner.py" \
+  "$PROJECT/frontend/http_socks_bridge.py" \
+  "$PROJECT/frontend/ios_files_agent.py" \
+  "$PROJECT/frontend/retroui/netcheck.py" \
+  "$PROJECT/scripts/x11-launch.sh" \
+  "$PROJECT/scripts/browser.sh" \
+  "$EXTERNAL/board/overlay/etc/init.d/S24adbd" \
+  "$EXTERNAL/board/overlay/usr/sbin/retro-usb-mode" \
   "$PROJECT/ports/README.md" \
   "$PROJECT/scripts/refresh-port-permissions.sh" \
   "$PROJECT/ports/examples/hello/run.sh" \
@@ -29,31 +37,48 @@ done
 
 grep -q '^name: RETROLINUX2$' "$EXTERNAL/external.desc" \
   || fail "Buildroot external tree name is incorrect"
+
 grep -q 'BR2_PACKAGE_PYTHON3' "$EXTERNAL/package/retro-ui/Config.in" \
   || fail "Frontend package does not depend on Python 3"
+
 grep -q 'BR2_PACKAGE_MALI_G31_FBDEV' "$EXTERNAL/Config.in" \
   || fail "Mali-G31 package is not part of the external tree"
+
 if grep -Eq '^BR2_PACKAGE_(PPSSPP|RETROARCH|RETRORUN|LIBRETRO_[A-Z0-9_]+)=y' \
   "$EXTERNAL/configs/retrolinux2_rg35xxplus_defconfig"; then
   fail "Emulator builds are disabled; the defconfig must not enable one"
 fi
+
 if grep -RqiE 'BR2_PACKAGE_PYTHON_PYGAME|select[[:space:]]+python-pygame' "$PROJECT"; then
   fail "Removed Buildroot python-pygame dependency must not be selected"
 fi
 
-python3 -m py_compile "$PROJECT/frontend/main.py"
+python3 -m py_compile "$PROJECT/frontend/main.py" \
+  "$PROJECT/frontend/app_runner.py" \
+  "$PROJECT/frontend/emulator_manager.py" \
+  "$PROJECT/frontend/http_socks_bridge.py" \
+  "$PROJECT/frontend/ios_files_agent.py"
+
 bash -n "$PROJECT/ports/examples/hello/run.sh"
 bash -n "$PROJECT/scripts/refresh-port-permissions.sh"
+bash -n "$PROJECT/scripts/x11-launch.sh"
+bash -n "$PROJECT/scripts/browser.sh"
+bash -n "$PROJECT/scripts/run-app.sh"
 
 for script in "$PROJECT"/image/*.sh "$PROJECT"/tests/*.sh "$EXTERNAL"/board/post-build.sh \
   "$EXTERNAL"/board/overlay/etc/init.d/S* "$EXTERNAL"/board/overlay/usr/sbin/*; do
   bash -n "$script" || fail "Syntax error in $script"
 done
+
 for source in "$PROJECT"/frontend/retroui/*.py "$PROJECT"/tests/*.py "$PROJECT"/image/*.py; do
   python3 -m py_compile "$source" || fail "Syntax error in $source"
 done
+
+PYTHONPATH="$PROJECT" python3 -m unittest discover -s "$PROJECT/tests" -p 'test_*.py' -v
+
 make -C "$PROJECT/retrorun" >/dev/null || fail "retrorun does not compile"
 ui_shots="$(mktemp -d)"
+python3 "$PROJECT/tests/xsession_test.py" || fail "X session test failed"
 python3 "$PROJECT/tests/ui_test.py" "$ui_shots" || fail "Launcher UI test failed"
 python3 "$PROJECT/tests/mapper_test.py" || fail "Button mapper test failed"
 python3 "$PROJECT/tests/appimage_test.py" || fail "AppImage test failed"
@@ -69,7 +94,9 @@ printf '#!/bin/sh\nexit 0\n' > "$tmp_ports/top-level.sh"
 printf '#!/bin/sh\nexit 0\n' > "$tmp_ports/category/nested-port/run.sh"
 printf 'metadata\n' > "$tmp_ports/category/nested-port/port.ini"
 chmod 0600 "$tmp_ports/top-level.sh" "$tmp_ports/category/nested-port/run.sh" "$tmp_ports/category/nested-port/port.ini"
+
 bash "$PROJECT/scripts/refresh-port-permissions.sh" "$tmp_ports"
+
 [[ "$(stat -c '%a' "$tmp_ports/top-level.sh")" == "755" ]] || fail "Top-level shell script is not executable"
 [[ "$(stat -c '%a' "$tmp_ports/category/nested-port/run.sh")" == "755" ]] || fail "Nested shell script is not executable"
 [[ "$(stat -c '%a' "$tmp_ports/category/nested-port/port.ini")" == "644" ]] || fail "Port metadata permissions are incorrect"

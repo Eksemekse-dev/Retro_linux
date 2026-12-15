@@ -13,6 +13,7 @@ from pathlib import Path
 from . import paths
 
 DISP_LCD_SET_BRIGHTNESS = 0x102  # sunxi disp2, /dev/disp
+USB_MODES = ("iphone", "adb", "rndis")
 
 
 def load_settings() -> dict:
@@ -119,6 +120,34 @@ def iphone_proxy_status() -> str:
         return "unknown"
 
 
+def adbd_status() -> str:
+    try:
+        return Path("/run/adbd-status").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "stopped"
+
+
+def usb_mode() -> str:
+    mode_file = paths.CONFIG / "usb-mode"
+    try:
+        mode = mode_file.read_text(encoding="utf-8").strip()
+        if mode in USB_MODES:
+            return mode
+    except OSError:
+        pass
+    return "iphone"
+
+
+def set_usb_mode(mode: str) -> str:
+    if mode not in USB_MODES:
+        mode = "iphone"
+    _atomic_write(paths.CONFIG / "usb-mode", mode + "\n")
+    helper = os.environ.get("RETRO_USB_MODE_BIN", "/usr/sbin/retro-usb-mode")
+    if Path(helper).is_file():
+        command(helper, "set", mode)
+    return mode
+
+
 def space(path: str) -> str:
     try:
         stat = os.statvfs(path)
@@ -149,7 +178,6 @@ def network_status() -> str:
                 usb = True
     except OSError:
         pass
-
     route_device = ""
     try:
         route = subprocess.run(
@@ -162,7 +190,6 @@ def network_status() -> str:
                 route_device = fields[fields.index("dev") + 1]
     except (OSError, subprocess.SubprocessError):
         pass
-
     online = False
     if route_device:
         import socket
@@ -171,13 +198,14 @@ def network_status() -> str:
                 online = True
         except OSError:
             online = False
-
     if route_device == "usb0" or (usb and not route_device):
         return "USB • Internet" if online else "USB • offline"
     if iphone:
         return "iPhone • Internet" if online else "iPhone • offline"
     if online:
         return "Wi-Fi • Internet"
+    if usb_mode() == "adb" and adbd_status() == "ready":
+        return "ADB"
     return "Offline"
 
 

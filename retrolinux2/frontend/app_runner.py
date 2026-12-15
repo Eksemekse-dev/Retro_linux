@@ -5,11 +5,13 @@ This helper does not start an X server. It expects the frontend/session to provi
 DISPLAY and (when needed) XAUTHORITY. Applications run as the current unprivileged
 user; this is a compatibility launcher, not a security sandbox.
 """
+
 from __future__ import annotations
 
 import argparse
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -26,7 +28,6 @@ def elf_machine(path: Path) -> int:
             header = stream.read(64)
     except OSError as exc:
         raise LaunchError(f"Cannot read application: {exc}") from exc
-
     if len(header) < 64 or header[:4] != b"\x7fELF":
         raise LaunchError("AppImage runtime is not a valid ELF executable.")
     if header[4] != 2:
@@ -37,13 +38,32 @@ def elf_machine(path: Path) -> int:
     return struct.unpack(f"{byte_order}H", header[18:20])[0]
 
 
+def _prepare_appimage_tmpdir(env: dict[str, str]) -> str | None:
+    """Avoid extracting large AppImages into the 128 MB /tmp tmpfs."""
+    current = env.get("TMPDIR", "")
+    if current and current != "/tmp":
+        return current
+    userdata = Path(env.get("RETRO_USERDATA", "/userdata"))
+    if not userdata.is_dir():
+        return current or None
+    cache_dir = Path(env.get("RETRO_APPIMAGE_CACHE", str(userdata / "cache/appimages")))
+    tmp_dir = cache_dir / "tmp"
+    try:
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(tmp_dir, 0o1777)
+        for stale in tmp_dir.glob("appimage_extracted_*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        return str(tmp_dir)
+    except OSError:
+        return current or None
+
+
 def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], Path, dict[str, str]]:
     """Validate a selected file and return argv, working directory and environment."""
     try:
         app = path.expanduser().resolve(strict=True)
     except OSError as exc:
         raise LaunchError(f"Application does not exist: {path}") from exc
-
     if not app.is_file():
         raise LaunchError("Selected application is not a regular file.")
     if not os.access(app, os.X_OK):
@@ -53,19 +73,26 @@ def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], 
     if not env.get("DISPLAY"):
         raise LaunchError("No X11 DISPLAY is available. Start the X11 session first.")
 
+    # Select X11 backends for toolkits that otherwise try Wayland.
     env.setdefault("GDK_BACKEND", "x11")
     env.setdefault("QT_QPA_PLATFORM", "xcb")
     env.setdefault("SDL_VIDEODRIVER", "x11")
 
     suffix = app.suffix.lower()
     if suffix == ".sh":
+        # Execute the script directly so its own shebang selects sh, bash, etc.
         command = [str(app)]
     elif suffix == ".appimage":
         if elf_machine(app) != 183:
             raise LaunchError("This AppImage is not AArch64/ARM64; Retro Linux targets ARM64.")
         command = [str(app)]
+        # H700 images may not provide FUSE. Extraction is the safe default;
+        # opt into FUSE only when the target image has a working FUSE setup.
         if env.get("RETRO_APPIMAGE_USE_FUSE") != "1":
             command.append("--appimage-extract-and-run")
+            tmpdir = _prepare_appimage_tmpdir(env)
+            if tmpdir:
+                env["TMPDIR"] = tmpdir
     else:
         raise LaunchError("Supported formats are .AppImage and .sh.")
 
@@ -77,15 +104,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("application", type=Path, help="Path to a .AppImage or .sh file")
     parser.add_argument("--confirm", action="store_true",
                         help="Confirm that you trust this application and want to execute it")
+    parser.add_argument("arguments", nargs=argparse.REMAINDER,
+                        help="Passed on to the application unchanged")
     args = parser.parse_args(argv)
-
     if not args.confirm:
         parser.error("execution requires --confirm after reviewing/trusting the file")
-
     try:
         command, cwd, env = prepare_launch(args.application, dict(os.environ))
+        command += args.arguments
         print(f"Starting {args.application} in X11...", flush=True)
-        return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
+        code = subprocess.run(command, cwd=cwd, env=env, check=False).returncode
+        if code == 127:
+            tmpdir = env.get("TMPDIR", "/tmp")
+            try:
+                free_mb = shutil.disk_usage(tmpdir).free // (1024 * 1024)
+            except OSError:
+                free_mb = -1
+            has_bash = Path("/bin/bash").exists()
+            print(
+                f"Retro Linux app launcher: exit 127 (TMPDIR={tmpdir}, free={free_mb}MB, bash={has_bash})",
+                file=sys.stderr,
+                flush=True,
+            )
+        return code
     except LaunchError as exc:
         print(f"Retro Linux app launcher: {exc}", file=sys.stderr)
         return 2

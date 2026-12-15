@@ -70,6 +70,15 @@ final class UpdateServer: ObservableObject {
     }
 
     private func respond(_ connection: NWConnection, request: String) {
+        if request.hasPrefix("GET /health ") {
+            let ready = self.file != nil
+            let status = ready ? "200 OK" : "503 Service Unavailable"
+            let body = ready ? "ready\n" : "waiting-for-file\n"
+            let response = "HTTP/1.1 \(status)\r\nContent-Type: text/plain\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+            connection.send(content: Data(response.utf8), contentContext: .finalMessage,
+                            isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            return
+        }
         guard request.hasPrefix("GET /update "), let file,
               let handle = try? FileHandle(forReadingFrom: file),
               let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int
@@ -105,7 +114,7 @@ final class UpdateServer: ObservableObject {
             }
             let total = sent + chunk.count
             if total / 1_000_000 != sent / 1_000_000 {
-                self.publish("Wysyłanie: \(total * 100 / max(size, 1))%")
+                self.publish("Wysyłanie aktualizacji: \(total * 100 / max(size, 1))%")
             }
             self.sendBody(connection, handle: handle, sent: total, size: size)
         })

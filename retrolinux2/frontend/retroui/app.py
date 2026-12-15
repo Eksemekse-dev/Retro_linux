@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, device, launcher, library, mapper, paths
+from . import __version__, device, launcher, library, mapper, netcheck, paths, xsession
 from .inputs import Input
 from .screen import HEIGHT, WIDTH, Screen
 from .strings import TEXT
@@ -117,9 +118,7 @@ class App:
             for button in pressed:
                 if button == "b" and not root:
                     return
-                if button == "power" and not root:
-                    self.power()
-                elif button == "power":
+                if button == "power":
                     self.power()
                 elif button in ("volup", "voldown"):
                     device.set_volume(device.volume() + (5 if button == "volup" else -5))
@@ -138,9 +137,11 @@ class App:
 
     def home(self) -> None:
         def build():
-            return [Item(self.t("games"), self.systems, "›"), Item(self.t("ports"), self.ports, "›"),
+            return [Item(self.t("games"), self.systems, "›"),
+                    Item(self.t("ports"), self.ports, "›"),
                     Item("Aplikacje (AppImage)", self.appimages, "›"),
                     Item(self.t("settings"), self.options, "›"),
+                    Item(self.t("tools"), self.tools, "›"),
                     Item("RetroArch", self.run_retroarch, "›"),
                     Item(self.t("power"), self.power, "›")]
         self.menu("Retro Linux " + __version__, build, root=True)
@@ -228,8 +229,8 @@ class App:
             self.input.poll(0.05)
         return False
 
-    def mapping_menu(self, app: library.Entry) -> None:
-        mapping = mapper.load(app.path)
+    def mapping_menu(self, app: library.Entry, defaults: dict | None = None) -> None:
+        mapping = mapper.load(app.path, defaults)
         names = list(mapper.TARGETS)
 
         def cycle(button):
@@ -242,9 +243,98 @@ class App:
             hint = "Lewo/prawo: zmień • B: wróć (zapisane)"
             return [Item(button.upper(), value=mapper.TARGETS[mapping[button]][0],
                          adjust=cycle(button), detail=hint) for button in mapper.BUTTONS]
-
         self.input.drain()
         self.menu("Przyciski: " + app.name, build)
+
+    def _run_x11_process(
+        self,
+        title: str,
+        command: list[str],
+        mapping_path: Path,
+        log: Path,
+        default_mapping: dict | None = None,
+        run_as_root: bool = False,
+        extra_env: dict[str, str] | None = None,
+    ) -> None:
+        self.message(title, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
+        mapping = mapper.load(mapping_path, default_mapping)
+        # Xvfb needs no drivers or console access. The launcher draws its picture
+        # on the screen and sends the buttons to it; x11-launch.sh sees the
+        # socket and does not start Xorg.
+        server = None
+        if xsession.available():
+            try:
+                server = xsession.XServer()
+            except OSError as error:
+                print(f"xvfb: {error}", flush=True)
+        if server:
+            device_ = xsession.XDevice(server.test, mapping)
+        else:
+            try:
+                device_ = mapper.VirtualDevice(mapping)
+                mapper.open_nodes()
+            except OSError as error:
+                device_ = None
+                print(f"uinput: {error}", flush=True)
+        try:
+            if run_as_root:
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with open(log, "wb") as output:
+                    env = dict(os.environ)
+                    env["HOME"] = str(paths.USERDATA / "home")
+                    env.setdefault("TMPDIR", "/tmp")
+                    if not env.get("PATH"):
+                        env["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
+                    if device.iphone_proxy_status() == "connected":
+                        env["ALL_PROXY"] = env["all_proxy"] = "socks5h://127.0.0.1:1080"
+                        env["HTTP_PROXY"] = env["http_proxy"] = "http://127.0.0.1:1083"
+                        env["HTTPS_PROXY"] = env["https_proxy"] = "http://127.0.0.1:1083"
+                    if extra_env:
+                        env.update(extra_env)
+                    process = subprocess.Popen(
+                        command, cwd=paths.USERDATA, env=env,
+                        stdin=subprocess.DEVNULL, stdout=output,
+                        stderr=subprocess.STDOUT, start_new_session=True,
+                    )
+            else:
+                merged_env = {"APPIMAGE_EXTRACT_AND_RUN": "1"}
+                if extra_env:
+                    merged_env.update(extra_env)
+                process = launcher.spawn(command, paths.USERDATA, log, merged_env)
+        except (OSError, KeyError, subprocess.SubprocessError) as error:
+            if device_:
+                device_.close()
+            if server:
+                server.close()
+            self.message(title, [str(error)])
+            return
+        self.input.drain()
+        if device_:
+            self.input.listener = device_.button
+        shown = None
+        try:
+            while process.poll() is None:
+                self.input.poll(0.016 if device_ and device_.moving else 0.03 if server else 0.2)
+                if device_:
+                    device_.tick()
+                if server:
+                    where = server.test.pointer()
+                    frame = server.frame(force=where != shown)
+                    if frame:
+                        self.screen.pixels[:] = frame
+                        self.screen.pointer(*where)
+                        self.screen.present()
+                        shown = where
+                if "menu" in self.input.held and "start" in self.input.held:
+                    launcher.stop(process)
+        finally:
+            self.input.listener = None
+            if device_:
+                device_.close()
+            if server:
+                server.close()
+        self.input.drain()
+        self.message(title, [self.t("done", code=process.returncode)] + self.tail(log))
 
     def run_appimage(self, app: library.Entry) -> None:
         problem = library.appimage_problem(app.path)
@@ -256,39 +346,91 @@ class App:
         except OSError as error:
             self.message(app.name, [str(error)])
             return
-        log = paths.LOGS / "appimage.log"
-        self.message(app.name, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
+        x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")
+        run_app = os.environ.get("RETRO_RUN_APP", "/usr/bin/retro-run-app")
+        if Path(x11_launch).is_file() and Path(run_app).is_file():
+            # The user picked this file in the menu, which is the confirmation.
+            cmd = [x11_launch, run_app, "--confirm", str(staged)]
+            as_root = os.geteuid() == 0
+        else:
+            cmd = [str(staged), "--appimage-extract-and-run"]
+            as_root = False
+        extra_env: dict[str, str] = {"APPIMAGE_EXTRACT_AND_RUN": "1"}
+        app_tmp = paths.APPIMAGE_CACHE / "tmp"
         try:
-            device_ = mapper.VirtualDevice(mapper.load(app.path))
-            mapper.open_nodes()
-        except OSError as error:
-            device_ = None
-            print(f"uinput: {error}", flush=True)
-        try:
-            process = launcher.spawn([str(staged), "--appimage-extract-and-run"],
-                                      paths.USERDATA, log,
-                                      {"APPIMAGE_EXTRACT_AND_RUN": "1"})
-        except (OSError, KeyError, subprocess.SubprocessError) as error:
-            if device_:
-                device_.close()
-            self.message(app.name, [str(error)])
+            app_tmp.mkdir(parents=True, exist_ok=True)
+            os.chmod(app_tmp, 0o1777)
+            for stale in app_tmp.glob("appimage_extracted_*"):
+                shutil.rmtree(stale, ignore_errors=True)
+            extra_env["TMPDIR"] = str(app_tmp)
+        except OSError:
+            pass
+        self._run_x11_process(
+            app.name, cmd, app.path, paths.LOGS / "appimage.log",
+            run_as_root=as_root, extra_env=extra_env,
+        )
+
+    def run_browser(self) -> None:
+        x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")
+        browser_bin = os.environ.get("RETRO_BROWSER_BIN", "/usr/bin/retro-browser")
+        if not Path(x11_launch).is_file() or not Path(browser_bin).is_file():
+            self.message(self.t("browser"), [
+                "Brak sesji X11 lub przeglądarki w tym środowisku.",
+                f"Sprawdź: {x11_launch}",
+                f"oraz: {browser_bin}",
+            ])
             return
+        self._run_x11_process(
+            self.t("browser"),
+            [x11_launch, browser_bin],
+            paths.CONFIG / "browser",
+            paths.LOGS / "browser.log",
+            default_mapping=mapper.BROWSER_DEFAULTS,
+            run_as_root=(os.geteuid() == 0),
+        )
+
+    def google_test(self) -> None:
+        self.message(self.t("google_test"), [
+            "Sprawdzanie sieci i połączenia HTTPS z Google...",
+            self.t("working"),
+        ], wait=False)
+        _, lines = netcheck.run_google_test()
         self.input.drain()
-        if device_:
-            self.input.listener = device_.button
-        try:
-            while process.poll() is None:
-                self.input.poll(0.016 if device_ and device_.moving else 0.2)
-                if device_:
-                    device_.tick()
-                if "menu" in self.input.held and "start" in self.input.held:
-                    launcher.stop(process)
-        finally:
-            self.input.listener = None
-            if device_:
-                device_.close()
-        self.input.drain()
-        self.message(app.name, [self.t("done", code=process.returncode)] + self.tail(log))
+        self.message(self.t("google_test"), lines)
+
+    def tools(self) -> None:
+        def build():
+            browser_entry = library.Entry("Przeglądarka WWW", paths.CONFIG / "browser")
+            return [
+                Item(self.t("browser"), self.run_browser, "›",
+                     detail="D-Pad: kursor · A: klik · L1/R1: przewijanie · MENU+START: wyjście"),
+                Item(self.t("browser_keys"),
+                     lambda: self.mapping_menu(browser_entry, mapper.BROWSER_DEFAULTS), "›",
+                     detail="Dostosuj sterowanie kursorem i klawiszami w przeglądarce"),
+                Item(self.t("google_test"), self.google_test, "›",
+                     detail="Testuje iPhone USB / Wi-Fi, zegar oraz HTTPS google.com"),
+                Item(self.t("usb_status_tool"), self.usb_adb_status, "›",
+                     detail="Podgląd trybu USB-C, agenta plików iOS i demona ADB"),
+                Item(self.t("perms"), self.permissions),
+                Item(self.t("sound"), self.sound_test),
+                Item(self.t("buttons"), self.button_test),
+            ]
+        self.menu(lambda: self.t("tools"), build)
+
+    def usb_adb_status(self) -> None:
+        mode = device.usb_mode()
+        lines = [
+            f"Aktywny tryb USB-C: {mode}",
+            f"iPhone (Proxy + Pliki): {device.iphone_proxy_status()}",
+            f"PC ADB (adbd): {device.adbd_status()}",
+            f"Windows USB (RNDIS): {device.usb_internet_status()}",
+            "Przełączysz tryb w: Ustawienia -> Tryb USB-C",
+        ]
+        if mode == "adb":
+            lines += self.tail(paths.LOGS / "adbd.log", 4)
+        else:
+            lines += self.tail(paths.LOGS / "iphone-internet.log", 4)
+        self.message(self.t("usb_status_tool"), lines)
 
     def run_retroarch(self) -> None:
         binary = Path(paths.RETROARCH)
@@ -361,46 +503,47 @@ class App:
             if "menu" in self.input.held and "start" in self.input.held:
                 launcher.stop(process)
         self.input.drain()
-        self.message(port.name, [self.t("done", code=process.returncode)] + self.tail(log))
+        if process.returncode:
+            self.message(port.name, [self.t("failed", code=process.returncode)] + self.tail(log))
+        else:
+            self.message(port.name, [self.t("done", code=0)] + self.tail(log))
 
     def options(self) -> None:
         def volume(step):
             device.set_volume(device.volume() + 5 * step)
 
         def brightness(step):
-            self.settings["brightness"] = max(5, min(100, self.settings["brightness"] + 5 * step))
+            self.settings["brightness"] = max(10, min(100, self.settings["brightness"] + 10 * step))
             device.set_brightness(self.settings["brightness"])
             device.save_settings(self.settings)
 
-        def language(step=1):
+        def language(_step):
             self.settings["language"] = "en" if self.settings["language"] == "pl" else "pl"
             device.save_settings(self.settings)
 
+        def cycle_usb_mode(step):
+            modes = device.USB_MODES
+            current = device.usb_mode()
+            idx = modes.index(current) if current in modes else 0
+            target = modes[(idx + step) % len(modes)]
+            device.set_usb_mode(target)
+
+        def usb_mode_label():
+            return self.t("usb_" + device.usb_mode())
+
         def build():
-            usb_state = device.usb_internet_status()
-            usb_label = {
-                "connected": "Połączono",
-                "connecting": "Łączenie…",
-                "no_internet": "Brak internetu",
-                "no_dhcp": "Brak adresu IP",
-                "unsupported": "Brak obsługi w kernelu",
-                "waiting": "Oczekiwanie na PC",
-            }.get(usb_state, "Rozłączono" if usb_state in ("disconnected", "stopped") else usb_state)
             return [
                 Item(self.t("volume"), value=f"{device.volume()}%", adjust=volume),
                 Item(self.t("brightness"), value=f"{self.settings['brightness']}%", adjust=brightness),
-                Item(self.t("language"), language, self.settings["language"].upper(), language),
-                Item(self.t("wifi"), self.wifi, detail="wifi.txt"),
-                Item("Internet USB (Windows)", self.usb_status, usb_label,
-                     detail="USB-C do PC • Windows: włącz Udostępnianie połączenia internetowego"),
-                Item("Internet z iPhone", self.iphone_internet,
-                     {"connected": "Połączono", "no_app": "Otwórz aplikację",
-                      "no_device": "Brak iPhone'a"}.get(device.iphone_proxy_status(), "—"),
-                     detail="Kabel USB • aplikacja Retro Linux na iPhonie"),
-                Item("Aktualizacja z iPhone", self.iphone_update, detail="Plik .update • gry i zapisy zostają"),
+                Item(self.t("language"), value=self.settings["language"].upper(), adjust=language),
+                Item(self.t("usb_mode"), value=usb_mode_label(), adjust=cycle_usb_mode),
+                Item(self.t("wifi"), self.wifi),
+                Item("Internet z iPhone", self.iphone_internet),
+                Item("Aktualizacja z iPhone", self.iphone_update),
+                Item("Internet USB (Windows)", self.usb_status),
+                Item(self.t("perms"), self.permissions),
                 Item(self.t("sound"), self.sound_test),
                 Item(self.t("buttons"), self.button_test),
-                Item(self.t("perms"), self.permissions),
                 Item(self.t("about"), self.about),
             ]
         self.menu(lambda: self.t("settings"), build)

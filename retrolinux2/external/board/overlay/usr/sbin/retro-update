@@ -3,6 +3,9 @@
 # Only the system image is replaced: games, saves and settings are not touched.
 # The initramfs renames boot/knulli.update over boot/knulli at the next start.
 URL=${RETRO_UPDATE_URL:-http://127.0.0.1:1081/update}
+HEALTH_URL=${RETRO_UPDATE_HEALTH_URL:-http://127.0.0.1:1081/health}
+WAIT_SECONDS=${RETRO_UPDATE_WAIT_SECONDS:-300}
+WAIT_INTERVAL=${RETRO_UPDATE_WAIT_INTERVAL:-2}
 BOOT=${RETRO_BOOT:-/boot}
 part="$BOOT/boot/knulli.part"
 
@@ -19,9 +22,25 @@ fi
 trap finish EXIT
 rm -f "$part"
 
-echo "Pobieranie z iPhone'a..."
-curl -sS -f --noproxy '*' --connect-timeout 10 -m 900 -o "$part" "$URL" ||
-    fail "Nie pobrano. Wybierz plik .update w aplikacji."
+echo "Oczekiwanie na iPhone'a. Odblokuj telefon i otwórz Retro Linux."
+elapsed=0
+while ! curl -fsS --noproxy '*' --connect-timeout 2 -m 3 -o /dev/null "$HEALTH_URL" >/dev/null 2>&1; do
+    [ "$elapsed" -lt "$WAIT_SECONDS" ] || fail "Nie wykryto serwera aktualizacji. Sprawdź kabel i aplikację."
+    if [ $((elapsed % 10)) -eq 0 ]; then echo "Nadal czekam na iPhone'a... (${elapsed}s)"; fi
+    sleep "$WAIT_INTERVAL"
+    elapsed=$((elapsed + WAIT_INTERVAL))
+done
+
+echo "iPhone połączony. Pobieranie aktualizacji (postęp poniżej):"
+attempt=1
+while [ "$attempt" -le 3 ]; do
+    if curl -fS --noproxy '*' --connect-timeout 10 -m 900 --progress-bar -o "$part" "$URL"; then break; fi
+    rm -f "$part"
+    [ "$attempt" -lt 3 ] || fail "Transfer nie powiódł się po trzech próbach."
+    echo "Transfer przerwany. Ponawiam za 3 sekundy..."
+    sleep 3
+    attempt=$((attempt + 1))
+done
 
 echo "Sprawdzanie pliku..."
 size=$(wc -c < "$part")

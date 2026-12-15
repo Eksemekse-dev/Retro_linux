@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "retrolinux2/**"
+      - "retrolinux2/image/**"
+      - "ios/FirmwareSender/**"
       - "docs/retrolinux2-architecture.md"
       - "docs/retrolinux2-h700-bringup.md"
       - "scripts/validate-retrolinux2.sh"

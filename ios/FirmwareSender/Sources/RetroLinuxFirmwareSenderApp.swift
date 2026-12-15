@@ -5,9 +5,10 @@ import CryptoKit
 
 @main
 struct RetroLinuxFirmwareSenderApp: App {
-    // Both servers live as long as the app, whichever tab is shown.
+    // All servers live as long as the app, whichever tab is shown.
     @StateObject private var proxy = ProxyServer()
     @StateObject private var updates = UpdateServer()
+    @StateObject private var fileBridge = FileBridgeServer()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -15,6 +16,8 @@ struct RetroLinuxFirmwareSenderApp: App {
             TabView {
                 InternetView(proxy: proxy)
                     .tabItem { Label("Internet", systemImage: "network") }
+                FilesView(bridge: fileBridge)
+                    .tabItem { Label("Pliki", systemImage: "folder") }
                 ContentView(updates: updates)
                     .tabItem { Label("Aktualizacja", systemImage: "arrow.down.circle") }
             }
@@ -29,6 +32,7 @@ struct RetroLinuxFirmwareSenderApp: App {
         UIApplication.shared.isIdleTimerDisabled = true
         proxy.start()
         updates.start()
+        fileBridge.start()
     }
 }
 
@@ -79,7 +83,6 @@ struct ContentView: View {
             }
             let accessed = source.startAccessingSecurityScopedResource()
             defer { if accessed { source.stopAccessingSecurityScopedResource() } }
-
             let destination = FileManager.default.temporaryDirectory
                 .appendingPathComponent("console.update")
             updates.offer(nil)

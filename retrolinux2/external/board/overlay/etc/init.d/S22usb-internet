@@ -137,6 +137,8 @@ watch() {
 
 case "$1" in
     start)
+        mode=$(tr -d ' \r\n' < /userdata/config/usb-mode 2>/dev/null || echo iphone)
+        [ "$mode" = "rndis" ] || exit 0
         mkdir -p /run /userdata/logs
         watch </dev/null >/dev/null 2>&1 &
         echo $! > /run/usb-internet-watch.pid

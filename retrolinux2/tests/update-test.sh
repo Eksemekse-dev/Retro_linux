@@ -6,10 +6,12 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/boot/boot"
+printf "ready\n" > "$work/health"
 { printf 'hsqs'; head -c 100000 /dev/urandom; } > "$work/rootfs"
 python3 "$project/image/make-update.py" "$work/rootfs" "$work/good.update"
 run() {
     RETRO_BOOT="$work/boot" RETRO_UPDATE_URL="file://$work/$1" \
+        RETRO_UPDATE_HEALTH_URL="file://$work/health" RETRO_UPDATE_WAIT_SECONDS=0 \
         sh "$project/external/board/overlay/usr/sbin/retro-update"
 }
 cp "$work/good.update" "$work/bad.update"
