@@ -21,17 +21,12 @@ class X11LaunchTests(unittest.TestCase):
             status_file = root / "iphone-status"
             status_file.write_text("connected", encoding="utf-8")
 
-            # Use a free display number :99 or custom socket check?
-            # x11-launch checks /tmp/.X11-unix/X<id>; pick a unique display number for parallel safety.
-            disp_num = f":{(os.getpid() % 50) + 40}"
-            disp_id = disp_num[1:]
-            sock_path = Path(f"/tmp/.X11-unix/X{disp_id}")
-            if sock_path.exists():
-                sock_path.unlink()
+            disp_num = ":77"
+            sock_path = sock_dir / "X77"
 
             mock_xorg = root / "mock-xorg.sh"
             mock_xorg.write_text(
-                f"#!/bin/sh\npython3 -c \"import socket,time; s=socket.socket(socket.AF_UNIX); s.bind('/tmp/.X11-unix/X{disp_id}'); s.listen(1); time.sleep(10)\"\n",
+                f"#!/bin/sh\npython3 -c \"import socket,time; s=socket.socket(socket.AF_UNIX); s.bind('{sock_path}'); s.listen(1); time.sleep(10)\"\n",
                 encoding="utf-8",
             )
             os.chmod(mock_xorg, 0o755)
@@ -44,13 +39,14 @@ class X11LaunchTests(unittest.TestCase):
             )
             os.chmod(mock_app, 0o755)
 
-            # Find a free port for the HTTP bridge
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 http_port = s.getsockname()[1]
 
             env = dict(
                 os.environ,
+                RETRO_USERDATA=str(root / "userdata"),
+                RETRO_X11_SOCK_DIR=str(sock_dir),
                 RETRO_X11_DISPLAY=disp_num,
                 RETRO_XORG_BIN=str(mock_xorg),
                 RETRO_OPENBOX_BIN=str(root / "no-openbox"),
@@ -60,13 +56,9 @@ class X11LaunchTests(unittest.TestCase):
                 RETRO_HTTP_PROXY_PORT=str(http_port),
                 HOME=str(root / "userdata/home"),
             )
-            try:
-                proc = subprocess.run([str(X11_LAUNCH), str(mock_app)], env=env, capture_output=True, text=True, timeout=15)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                self.assertEqual(out_file.read_text().strip(), f"{disp_num}|http://127.0.0.1:{http_port}")
-            finally:
-                if sock_path.exists():
-                    sock_path.unlink()
+            proc = subprocess.run([str(X11_LAUNCH), str(mock_app)], env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out_file.read_text().strip(), f"{disp_num}|http://127.0.0.1:{http_port}")
 
     def test_browser_writes_netsurf_proxy_choices(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
