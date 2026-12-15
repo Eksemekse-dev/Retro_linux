@@ -43,6 +43,18 @@ class AppRunnerTests(unittest.TestCase):
             self.assertEqual(env["QT_QPA_PLATFORM"], "xcb")
             self.assertEqual(env["SDL_VIDEODRIVER"], "x11")
 
+    def test_unpacked_appimage_runs_through_its_apprun_link(self):
+        with tempfile.TemporaryDirectory() as folder:
+            real = Path(folder) / "usr/bin/prismlauncher"
+            real.parent.mkdir(parents=True)
+            real.write_text("#!/bin/sh\n")
+            real.chmod(0o755)
+            link = Path(folder) / "AppRun"
+            link.symlink_to("usr/bin/prismlauncher")
+            command, cwd, env = prepare_launch(link, {"DISPLAY": ":0"})
+            self.assertEqual(command, [str(link)])  # not the resolved name
+            self.assertEqual((cwd, env["APPDIR"]), (Path(folder), folder))
+
     def test_missing_display_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "demo.sh"

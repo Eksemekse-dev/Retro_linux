@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, device, launcher, library, mapper, netcheck, paths, xsession
+from . import __version__, device, launcher, library, mapper, appextract, netcheck, paths, xsession
 from .inputs import Input
 from .screen import HEIGHT, WIDTH, Screen
 from .strings import TEXT
@@ -352,30 +352,30 @@ class App:
         if problem:
             self.message(app.name, [problem])
             return
-        try:
-            staged = launcher.stage_appimage(app.path)
-        except OSError as error:
-            self.message(app.name, [str(error)])
-            return
+        app_path = Path(app.path)
+        folder, moved = appextract.choose_folder(app_path, paths.USERDATA / "appimages")
+        if not appextract.ready(folder, app_path):
+            note = ["Pierwsze uruchomienie: rozpakowuję (jednorazowo).", "To może potrwać kilka minut."]
+            if moved:
+                note.append("Karta nie obsługuje dowiązań, więc folder idzie do pamięci konsoli.")
+            self.message(app.name, note, wait=False)
+            try:
+                appextract.extract(launcher.stage_appimage(app.path), app_path, folder)
+            except (OSError, appextract.ExtractError) as error:
+                self.input.drain()
+                self.message(app.name, [str(error)])
+                return
+            self.input.drain()
         x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")
         run_app = os.environ.get("RETRO_RUN_APP", "/usr/bin/retro-run-app")
         if Path(x11_launch).is_file() and Path(run_app).is_file():
             # The user picked this file in the menu, which is the confirmation.
-            cmd = [x11_launch, run_app, "--confirm", str(staged)]
+            cmd = [x11_launch, run_app, "--confirm", str(folder / "AppRun")]
             as_root = os.geteuid() == 0
         else:
-            cmd = [str(staged), "--appimage-extract-and-run"]
+            cmd = [str(folder / "AppRun")]
             as_root = False
-        extra_env: dict[str, str] = {"APPIMAGE_EXTRACT_AND_RUN": "1"}
-        app_tmp = paths.APPIMAGE_CACHE / "tmp"
-        try:
-            app_tmp.mkdir(parents=True, exist_ok=True)
-            os.chmod(app_tmp, 0o1777)
-            for stale in app_tmp.glob("appimage_extracted_*"):
-                shutil.rmtree(stale, ignore_errors=True)
-            extra_env["TMPDIR"] = str(app_tmp)
-        except OSError:
-            pass
+        extra_env: dict[str, str] = {"APPDIR": str(folder), "APPIMAGE": str(app_path)}
         self._run_x11_process(
             app.name, cmd, app.path, paths.LOGS / "appimage.log",
             run_as_root=as_root, extra_env=extra_env,

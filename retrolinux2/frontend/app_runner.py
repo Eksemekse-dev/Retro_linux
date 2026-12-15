@@ -60,8 +60,23 @@ def _prepare_appimage_tmpdir(env: dict[str, str]) -> str | None:
 
 def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], Path, dict[str, str]]:
     """Validate a selected file and return argv, working directory and environment."""
+    path = path.expanduser()
+    if path.name == "AppRun":
+        # An unpacked AppImage: AppRun is usually a link to the real program,
+        # so it must not be resolved to its target name.
+        app = path.absolute()
+        if not app.is_file() or not os.access(app, os.X_OK):
+            raise LaunchError(f"AppRun is missing or not executable: {path}")
+        env = environment.copy()
+        if not env.get("DISPLAY"):
+            raise LaunchError("No X11 DISPLAY is available. Start the X11 session first.")
+        env.setdefault("GDK_BACKEND", "x11")
+        env.setdefault("QT_QPA_PLATFORM", "xcb")
+        env.setdefault("SDL_VIDEODRIVER", "x11")
+        env["APPDIR"] = str(app.parent)
+        return [str(app)], app.parent, env
     try:
-        app = path.expanduser().resolve(strict=True)
+        app = path.resolve(strict=True)
     except OSError as exc:
         raise LaunchError(f"Application does not exist: {path}") from exc
     if not app.is_file():
