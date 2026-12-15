@@ -118,8 +118,11 @@ class XServer:
 
     def _start(self) -> None:
         # Xvfb runs as the unprivileged user and cannot create this folder.
-        os.makedirs("/tmp/.X11-unix", exist_ok=True)
-        os.chmod("/tmp/.X11-unix", 0o1777)
+        try:
+            os.makedirs("/tmp/.X11-unix", exist_ok=True)
+            os.chmod("/tmp/.X11-unix", 0o1777)
+        except OSError:
+            pass  # already there, made by someone else
         identity = launcher._identity()
         if identity:
             os.chown(self.directory, identity["user"], identity["group"])
