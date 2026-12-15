@@ -21,7 +21,7 @@ if [ "${RETRO_BROWSER:-auto}" != "netsurf" ]; then
                     proxy_flag="--proxy-server=http://127.0.0.1:${HTTP_PROXY_PORT}"
                 fi
                 # shellcheck disable=SC2086
-                exec /usr/bin/retro-run-app "$candidate" --no-sandbox $proxy_flag "$START_URL"
+                exec /usr/bin/retro-run-app --confirm "$candidate" --no-sandbox $proxy_flag "$START_URL"
             fi
         done
     done

@@ -338,7 +338,8 @@ class App:
         x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")
         run_app = os.environ.get("RETRO_RUN_APP", "/usr/bin/retro-run-app")
         if Path(x11_launch).is_file() and Path(run_app).is_file():
-            cmd = [x11_launch, run_app, str(staged)]
+            # The user picked this file in the menu, which is the confirmation.
+            cmd = [x11_launch, run_app, "--confirm", str(staged)]
             as_root = os.geteuid() == 0
         else:
             cmd = [str(staged), "--appimage-extract-and-run"]

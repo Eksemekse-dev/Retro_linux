@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("application", type=Path, help="Path to a .AppImage or .sh file")
     parser.add_argument("--confirm", action="store_true",
                         help="Confirm that you trust this application and want to execute it")
+    parser.add_argument("arguments", nargs=argparse.REMAINDER,
+                        help="Passed on to the application unchanged")
     args = parser.parse_args(argv)
 
     if not args.confirm:
@@ -88,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         command, cwd, env = prepare_launch(args.application, dict(os.environ))
+        command += args.arguments
         print(f"Starting {args.application} in X11...", flush=True)
         return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
     except LaunchError as exc:
