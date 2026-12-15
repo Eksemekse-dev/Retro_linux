@@ -53,15 +53,6 @@ set -- $(tail -c 128 "$part" | tr -d '\0')
 [ "$(head -c "$4" "$part" | sha256sum | cut -d' ' -f1)" = "$3" ] ||
     fail "Plik jest uszkodzony (zła suma kontrolna)."
 
-# The footer is only for this check. Install exactly the squashfs, byte for
-# byte like the first installation, so the boot code never sees extra data.
-# Its own header says how long it is: a cut-off file is refused here too.
-used=$(od -An -t u8 -j 40 -N 8 "$part" | tr -d ' ')
-[ -n "$used" ] && [ "$used" -le "$4" ] && [ "$used" -gt 4096 ] ||
-    fail "System w pliku jest uszkodzony."
-dd if=/dev/null of="$part" bs=1 seek="$4" 2>/dev/null
-[ "$(wc -c < "$part")" = "$4" ] || fail "Nie można przygotować aktualizacji."
-
 sync
 mv -f "$part" "$BOOT/boot/knulli.update" || fail "Nie można zapisać aktualizacji."
 sync
