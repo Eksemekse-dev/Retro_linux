@@ -4,7 +4,7 @@ import struct
 import tempfile
 import unittest
 
-from frontend.app_runner import LaunchError, elf_machine, main, prepare_launch
+from frontend.app_runner import LaunchError, prepare_launch
 
 
 def make_elf(path: Path, machine: int, elf_class: int = 2, byte_order: int = 1):
@@ -19,18 +19,6 @@ def make_elf(path: Path, machine: int, elf_class: int = 2, byte_order: int = 1):
 
 
 class AppRunnerTests(unittest.TestCase):
-    def test_command_line_the_menu_uses_runs_the_program_with_extra_arguments(self):
-        with tempfile.TemporaryDirectory() as folder:
-            script = Path(folder) / "show.sh"
-            output = Path(folder) / "out"
-            script.write_text(f'#!/bin/sh\necho "$@" > {output}\n')
-            script.chmod(0o755)
-            os.environ["DISPLAY"] = ":0"
-            self.assertEqual(main(["--confirm", str(script), "--no-sandbox", "http://x"]), 0)
-            self.assertEqual(output.read_text().strip(), "--no-sandbox http://x")
-            with self.assertRaises(SystemExit):
-                main([str(script)])  # without --confirm it must refuse
-
     def test_shell_script_preserves_its_shebang_and_x11_environment(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "demo.sh"

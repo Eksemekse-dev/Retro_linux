@@ -87,13 +87,6 @@ class Screen:
             start = (line * WIDTH + x0) * 4
             self.pixels[start:start + len(row)] = row
 
-    def pointer(self, x: int, y: int) -> None:
-        """A mouse arrow: Xvfb does not draw one into its picture."""
-        for row in range(18):
-            width = row + 1 if row < 12 else 18 - row
-            self.fill((0, 0, 0), x, y + row, width + 1, 1)
-            self.fill((255, 255, 255), x + 1, y + row, width - 1, 1)
-
     def text(self, x: int, y: int, text: str, fg: Color, bg: Color,
              face: str = "normal", max_width: int | None = None) -> int:
         limit = min(WIDTH, x + max_width) if max_width else WIDTH

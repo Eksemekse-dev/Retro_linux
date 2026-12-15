@@ -1,11 +1,9 @@
 config BR2_PACKAGE_RETRO_UI
 	bool "retro-linux-2.0 Python frontend"
 	depends on BR2_PACKAGE_PYTHON3
-	select BR2_PACKAGE_PYTHON3_SSL
 	select BR2_PACKAGE_PYTHON3_ZLIB
 	select BR2_PACKAGE_SDL2
 	select BR2_PACKAGE_SDL2_TTF
 	help
-	  Controller-driven launcher for Retro Linux 2.0 on Anbernic RG35XX Plus.
-	  Includes on-demand X11 session scripts, NetSurf browser integration,
-	  Google connectivity tester, and iOS USB file manager bridge.
+	  Controller-driven launcher for Retro Linux 2.0. It draws directly
+	  on the framebuffer and reads evdev, so it needs no GPU libraries.

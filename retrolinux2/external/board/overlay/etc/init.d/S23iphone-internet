@@ -1,26 +1,17 @@
 #!/bin/sh
-# Internet, firmware updates, and file manager from an iPhone over the USB cable.
+# Internet from an iPhone over the USB cable, without the ipheth kernel driver.
 #   usbmuxd  talks to the iPhone from user space and pairs ("Trust")
-#   iproxy   forwards:
-#     127.0.0.1:1080 -> SOCKS5 proxy (:17080)
-#     127.0.0.1:1081 -> Firmware updater (:17081)
-#     127.0.0.1:1082 -> File manager bridge (:17082)
-
+#   iproxy   forwards 127.0.0.1:1080 to the SOCKS5 proxy in the Retro Linux app
+#            and 127.0.0.1:1081 to its update file (see retro-update)
+# Programs use it as socks5h://127.0.0.1:1080.
 LOG=/userdata/logs/iphone-internet.log
 STATUS=/run/iphone-internet-status
 PAIRING=/userdata/lockdown
 WATCH_PID=/run/iphone-internet-watch.pid
 IPROXY_PID=/run/iproxy.pid
-FILES_PID=/run/ios-files.pid
 PROXY=socks5h://127.0.0.1:1080
-MODE_FILE=/userdata/config/usb-mode
 
 log() { echo "$*" >> "$LOG"; }
-
-current_mode() {
-    m=$(tr -d ' \r\n' < "$MODE_FILE" 2>/dev/null || true)
-    [ -n "$m" ] && echo "$m" || echo "iphone"
-}
 
 apple_present() {
     for usb in /sys/bus/usb/devices/*; do
@@ -80,18 +71,14 @@ start_services() {
     # iproxy and curl meet on 127.0.0.1.
     ip link set lo up >> "$LOG" 2>&1
     usbmuxd -b -C "$PAIRING" -l /userdata/logs/usbmuxd.log >> "$LOG" 2>&1
-    iproxy -s 127.0.0.1 1080:17080 1081:17081 1082:17082 </dev/null >/userdata/logs/iproxy.log 2>&1 &
+    iproxy -s 127.0.0.1 1080:17080 1081:17081 </dev/null >/userdata/logs/iproxy.log 2>&1 &
     echo $! > "$IPROXY_PID"
-    if [ -x /usr/bin/retro-ios-files ]; then
-        /usr/bin/retro-ios-files </dev/null >/userdata/logs/ios-files.log 2>&1 &
-        echo $! > "$FILES_PID"
-    fi
     watch </dev/null >/dev/null 2>&1 &
     echo $! > "$WATCH_PID"
 }
 
 stop_services() {
-    for pidfile in "$WATCH_PID" "$FILES_PID" "$IPROXY_PID"; do
+    for pidfile in "$WATCH_PID" "$IPROXY_PID"; do
         [ -f "$pidfile" ] && kill "$(cat "$pidfile")" 2>/dev/null
         rm -f "$pidfile"
     done
@@ -102,15 +89,10 @@ stop_services() {
 }
 
 case "$1" in
-    start)
-        [ "$(current_mode)" = "iphone" ] || exit 0
-        start_services
-        ;;
+    start) start_services ;;
     restart)
-        [ -x /usr/sbin/retro-usb-mode ] && /usr/sbin/retro-usb-mode set iphone >/dev/null 2>&1 || {
-            stop_services
-            start_services
-        }
+        stop_services
+        start_services
         n=0
         while [ "$n" -lt 30 ] && [ "$(cat "$STATUS" 2>/dev/null)" != connected ]; do
             sleep 1

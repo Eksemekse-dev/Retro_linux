@@ -15,21 +15,11 @@ define RETRO_UI_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/lib/retroui/retroui
 	$(INSTALL) -m 0644 $(@D)/retroui/*.py $(@D)/retroui/font.dat \
 		$(TARGET_DIR)/usr/lib/retroui/retroui/
-	$(INSTALL) -D -m 0755 $(@D)/ios_files_agent.py $(TARGET_DIR)/usr/bin/retro-ios-files
 	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_RETROLINUX2_PATH)/../scripts/refresh-port-permissions.sh \
 		$(TARGET_DIR)/usr/bin/retro-refresh-ports
-	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_RETROLINUX2_PATH)/../scripts/x11-launch.sh \
-		$(TARGET_DIR)/usr/bin/retro-x11-launch
-	$(INSTALL) -D -m 0755 $(BR2_EXTERNAL_RETROLINUX2_PATH)/../scripts/browser.sh \
-		$(TARGET_DIR)/usr/bin/retro-browser
-	printf '#!/bin/sh\nPYTHONPATH=/usr/lib/retroui exec python3 -m retroui.netcheck "$$@"\n' \
-		> $(TARGET_DIR)/usr/bin/retro-net-test
-	chmod 0755 $(TARGET_DIR)/usr/bin/retro-net-test
 	mkdir -p $(TARGET_DIR)/usr/lib/retro-linux
 	$(INSTALL) -D -m 0644 $(@D)/app_runner.py \
 		$(TARGET_DIR)/usr/lib/retro-linux/app_runner.py
-	$(INSTALL) -D -m 0755 $(@D)/http_socks_bridge.py \
-		$(TARGET_DIR)/usr/lib/retro-linux/http_socks_bridge.py
 	$(INSTALL) -D -m 0755 $(@D)/emulator_manager.py \
 		$(TARGET_DIR)/usr/lib/retro-linux/emulator_manager.py
 	$(INSTALL) -D -m 0755 $(@D)/emulator_manager.py \

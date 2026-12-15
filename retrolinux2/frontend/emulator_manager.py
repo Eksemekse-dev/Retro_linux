@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -95,7 +94,7 @@ def load_emulator(directory: Path) -> Emulator:
         item.strip().lower() if item.strip().startswith(".") else "." + item.strip().lower()
         for item in raw_ext.split(";") if item.strip()
     }))
-    if not extensions or any(not re.fullmatch(r"\.[a-z0-9]+", ext) for ext in extensions):
+    if not extensions or any(not re.fullmatch(r".[a-z0-9]+", ext) for ext in extensions):
         raise EmulatorError(f"{config_path}: invalid or empty extensions list")
     return Emulator(directory.name, name, platform, kind, extensions, executable, args, directory)
 

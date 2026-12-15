@@ -4,42 +4,23 @@
 Usage: ui_test.py OUTPUT_DIR   (needs a built retrorun and cores via RETRO_* to
 also start a game; otherwise only the menus are exercised).
 """
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 EVENT = struct.Struct("llHHi")
-A, B, DOWN, RIGHT = (1, 0x130), (1, 0x131), (3, 17), (3, 16)
-
-
-class _MockGoogleHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if "generate_204" in self.path:
-            self.send_response(204)
-            self.end_headers()
-        else:
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"ok")
-
-    def do_HEAD(self):
-        self.send_response(204 if "generate_204" in self.path else 200)
-        self.end_headers()
-
-    def log_message(self, *_args):
-        pass
+A, B, DOWN = (1, 0x130), (1, 0x131), (3, 17)
 
 
 def save_png(framebuffer: Path, target: Path) -> None:
     import zlib
+
     raw = framebuffer.read_bytes()
     rows = b""
     for y in range(480):
@@ -47,8 +28,10 @@ def save_png(framebuffer: Path, target: Path) -> None:
         rgb = bytearray(1920)
         rgb[0::3], rgb[1::3], rgb[2::3] = line[2::4], line[1::4], line[0::4]
         rows += b"\0" + bytes(rgb)
+
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
     target.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 640, 480, 8, 2, 0, 0, 0))
                        + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
@@ -72,17 +55,9 @@ def main() -> int:
     (userdata / "roms/appimage/Demo.AppImage").write_bytes(fake_appimage)
     os.mkfifo(inputs / "event0")
     framebuffer = work / "fb"
-
-    mock_http = HTTPServer(("127.0.0.1", 0), _MockGoogleHandler)
-    mock_port = mock_http.server_address[1]
-    threading.Thread(target=mock_http.serve_forever, daemon=True).start()
-
     env = dict(os.environ, RETRO_USERDATA=str(userdata), RETRO_SD2=str(work / "sd2"),
                RETRO_FB=str(framebuffer), RETRO_INPUT_DIR=str(inputs), RETRO_USER="",
-               RETRO_APPIMAGE_CACHE=str(work / "appimage-cache"),
-               RETRO_USB_MODE_BIN=str(work / "missing-usb-mode"),
-               RETRO_GOOGLE_204_URL=f"http://127.0.0.1:{mock_port}/generate_204",
-               RETRO_GOOGLE_WEB_URL=f"http://127.0.0.1:{mock_port}/")
+               RETRO_APPIMAGE_CACHE=str(work / "appimage-cache"))
     pipe = os.open(inputs / "event0", os.O_RDWR)
     ui = subprocess.Popen([sys.executable, PROJECT / "frontend/main.py"], env=env)
 
@@ -121,19 +96,8 @@ def main() -> int:
         assert (userdata / "config/mappings/Demo.AppImage.json").is_file()
         press(B, B, DOWN, A)
         shot("7-settings")
-        # Cycle USB-C mode (row 3 in Settings: volume, brightness, language, usb_mode)
-        press(DOWN, DOWN, DOWN)
-        press(RIGHT)
-        assert (userdata / "config/usb-mode").read_text().strip() == "adb"
-        # Enter Tools (Narzędzia, right below Settings on home menu)
-        press(B, DOWN, A)
-        shot("12-tools")
-        # Open Google connection tester (row 2 in Tools: browser, browser_keys, google_test)
-        press(DOWN, DOWN, A, pause=1.2)
-        shot("13-google-test")
-        press(B, B)
+        press(B)
         if "RETRO_CORES" in env and "RETRO_RETRORUN" in env:
-            press((3, 17), value=-1)
             press((3, 17), value=-1)
             press((3, 17), value=-1)
             press((3, 17), value=-1)
@@ -147,8 +111,6 @@ def main() -> int:
             assert "retrorun: ran " in log, log
             assert (userdata / "saves/gb/Zażółć test.srm").read_bytes()[0] == 0x42
     finally:
-        mock_http.shutdown()
-        mock_http.server_close()
         ui.terminate()
         ui.wait(timeout=10)
         os.close(pipe)

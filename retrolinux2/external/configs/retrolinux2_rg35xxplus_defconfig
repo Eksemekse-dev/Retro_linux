@@ -71,6 +71,8 @@ BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
 
 # AppImages
+# Some AppImage AppRun launchers require /bin/bash.
+BR2_PACKAGE_BASH=y
 BR2_PACKAGE_LIBFUSE=y
 BR2_PACKAGE_ZLIB=y
 

@@ -53,21 +53,17 @@ def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], 
     if not env.get("DISPLAY"):
         raise LaunchError("No X11 DISPLAY is available. Start the X11 session first.")
 
-    # Select X11 backends for toolkits that otherwise try Wayland.
     env.setdefault("GDK_BACKEND", "x11")
     env.setdefault("QT_QPA_PLATFORM", "xcb")
     env.setdefault("SDL_VIDEODRIVER", "x11")
 
     suffix = app.suffix.lower()
     if suffix == ".sh":
-        # Execute the script directly so its own shebang selects sh, bash, etc.
         command = [str(app)]
     elif suffix == ".appimage":
         if elf_machine(app) != 183:
             raise LaunchError("This AppImage is not AArch64/ARM64; Retro Linux targets ARM64.")
         command = [str(app)]
-        # H700 images may not provide FUSE. Extraction is the safe default;
-        # opt into FUSE only when the target image has a working FUSE setup.
         if env.get("RETRO_APPIMAGE_USE_FUSE") != "1":
             command.append("--appimage-extract-and-run")
     else:
@@ -81,8 +77,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("application", type=Path, help="Path to a .AppImage or .sh file")
     parser.add_argument("--confirm", action="store_true",
                         help="Confirm that you trust this application and want to execute it")
-    parser.add_argument("arguments", nargs=argparse.REMAINDER,
-                        help="Passed on to the application unchanged")
     args = parser.parse_args(argv)
 
     if not args.confirm:
@@ -90,7 +84,6 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         command, cwd, env = prepare_launch(args.application, dict(os.environ))
-        command += args.arguments
         print(f"Starting {args.application} in X11...", flush=True)
         return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
     except LaunchError as exc:

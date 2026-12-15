@@ -54,26 +54,18 @@ def _targets() -> dict:
 
 
 TARGETS = _targets()
-
 DEFAULTS = {"up": "up", "down": "down", "left": "left", "right": "right", "a": "enter",
             "b": "esc", "x": "space", "y": "tab", "l1": "mouse_left", "r1": "mouse_right",
             "l2": "shift", "r2": "ctrl", "l3": "none", "r3": "none",
             "select": "backspace", "start": "enter"}
-
-BROWSER_DEFAULTS = {
-    "up": "move_up", "down": "move_down", "left": "move_left", "right": "move_right",
-    "a": "mouse_left", "b": "mouse_right", "x": "enter", "y": "tab",
-    "l1": "wheel_up", "r1": "wheel_down", "l2": "backspace", "r2": "space",
-    "l3": "none", "r3": "none", "select": "esc", "start": "enter",
-}
 
 
 def mapping_file(app: Path) -> Path:
     return paths.CONFIG / "mappings" / (app.name + ".json")
 
 
-def load(app: Path, defaults: dict | None = None) -> dict:
-    mapping = dict(defaults or DEFAULTS)
+def load(app: Path) -> dict:
+    mapping = dict(DEFAULTS)
     try:
         saved = json.loads(mapping_file(app).read_text(encoding="utf-8"))
         mapping.update({k: v for k, v in saved.items() if k in BUTTONS and v in TARGETS})
@@ -145,6 +137,7 @@ class VirtualDevice:
 def open_nodes() -> None:
     """There is no udev: let the unprivileged app read the new input devices."""
     import grp
+
     try:
         group = grp.getgrnam("input").gr_gid
     except KeyError:
