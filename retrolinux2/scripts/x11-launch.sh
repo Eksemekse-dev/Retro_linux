@@ -60,12 +60,15 @@ if [ ! -S "$X11_SOCK_DIR/X${DISPLAY_ID}" ]; then
     [ -c /dev/tty1 ] && VT_ARG="vt01 -keeptty"
     # shellcheck disable=SC2086
     "$XORG_BIN" "$DISPLAY_NUM" $VT_ARG -nolisten tcp -noreset -allowMouseOpenFail \
+        -verbose 6 -logverbose 6 -logfile "$LOG_DIR/Xorg.0.log" \
         >"$LOG_DIR/xorg.log" 2>&1 &
     XORG_PID=$!
     tries=0
     while [ ! -S "$X11_SOCK_DIR/X${DISPLAY_ID}" ]; do
         kill -0 "$XORG_PID" 2>/dev/null || {
-            echo "Xorg exited prematurely; see $LOG_DIR/xorg.log" >&2
+            echo "Xorg exited prematurely:" >&2
+            grep -E '\((EE|WW)\)' "$LOG_DIR/Xorg.0.log" 2>/dev/null | grep -v 'Fatal server\|no screens' | tail -n 6 >&2 || true
+            echo "Pełny log: $LOG_DIR/Xorg.0.log" >&2
             exit 1
         }
         tries=$((tries + 1))
