@@ -1,0 +1,6 @@
+config BR2_PACKAGE_USBMUXD
+	bool "usbmuxd"
+	select BR2_PACKAGE_LIBIMOBILEDEVICE
+	select BR2_PACKAGE_LIBUSB
+	help
+	  iPhone USB multiplexer; shows the Trust prompt and pairs.

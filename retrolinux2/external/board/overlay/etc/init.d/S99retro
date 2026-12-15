@@ -1,0 +1,22 @@
+#!/bin/sh
+[ "$1" = start ] || exit 0
+(sleep 20; /usr/sbin/retro-bootlog; sleep 70; /usr/sbin/retro-bootlog) &
+# Automated boot test (QEMU): report that userspace and the launcher are up.
+if grep -qw retro.selftest /proc/cmdline; then
+    (
+        for _ in $(seq 60); do
+            if [ -s /dev/fb0 ] && ps | grep -q '[r]etro-ui'; then
+                sleep 3
+                if ps | grep -q '[r]etro-ui' && id retro >/dev/null; then
+                    echo "RETROLINUX-BOOT-OK" > /dev/console
+                    poweroff -f
+                fi
+            fi
+            sleep 2
+        done
+        cat /userdata/logs/ui.log > /dev/console
+        echo "RETROLINUX-BOOT-FAILED" > /dev/console
+        poweroff -f
+    ) &
+fi
+exit 0

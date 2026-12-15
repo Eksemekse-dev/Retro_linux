@@ -1,10 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Apply safe Unix permissions to the Retro Linux 2.0 ports tree.
-set -euo pipefail
+set -eu
 
 PORTS_DIR="${1:-/userdata/ports}"
 
-if [[ ! -d "$PORTS_DIR" ]]; then
+if [ ! -d "$PORTS_DIR" ]; then
   echo "Ports directory does not exist: $PORTS_DIR" >&2
   exit 1
 fi

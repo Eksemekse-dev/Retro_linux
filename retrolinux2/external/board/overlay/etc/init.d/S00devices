@@ -1,0 +1,20 @@
+#!/bin/sh
+# Let the unprivileged "retro" user reach the screen, sound and buttons.
+[ "$1" = start ] || exit 0
+# Nothing else configures the loopback interface (S40network is removed).
+ip link set lo up
+# AppImages mount themselves with FUSE as the unprivileged user.
+chmod 0666 /dev/fuse 2>/dev/null
+chgrp video /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
+chmod 0660 /dev/fb0 /dev/disp /dev/ion /dev/g2d 2>/dev/null
+chgrp input /dev/input/* 2>/dev/null
+chmod 0660 /dev/input/* 2>/dev/null
+chgrp audio /dev/snd/* 2>/dev/null
+chmod 0660 /dev/snd/* 2>/dev/null
+# Some H700 kernels register the pad a second time; KNULLI unbinds it too.
+for name in dierct-keys-polled direct-keys-polled; do
+    [ -e "/sys/devices/platform/$name" ] && [ -e "/sys/bus/platform/drivers/$name/unbind" ] &&
+        printf '%s' "$name" > "/sys/bus/platform/drivers/$name/unbind"
+done
+[ -w /sys/class/graphics/fb0/blank ] && echo 0 > /sys/class/graphics/fb0/blank
+exit 0

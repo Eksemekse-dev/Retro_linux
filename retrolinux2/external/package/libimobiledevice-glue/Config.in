@@ -1,0 +1,5 @@
+config BR2_PACKAGE_LIBIMOBILEDEVICE_GLUE
+	bool "libimobiledevice-glue"
+	select BR2_PACKAGE_LIBPLIST_LIMD
+	help
+	  Common code of the libimobiledevice libraries.

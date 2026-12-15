@@ -1,0 +1,19 @@
+#!/bin/sh
+# Keep the launcher running; BusyBox init restarts this script if it exits.
+export LANG=C.UTF-8 PYTHONUTF8=1
+log=/userdata/logs/ui.log
+mkdir -p /userdata/logs
+[ -f "$log" ] && mv "$log" "$log.old"
+started=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
+printf '\nStarting Retro UI...\n' >/dev/console 2>/dev/null
+/usr/bin/retro-ui >"$log" 2>&1
+status=$?
+echo "retro-ui exited with status $status" >>"$log"
+# A launcher that dies at once must not spin; leave time to read the logs.
+now=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo "$started")
+if [ $((now - started)) -lt 10 ]; then
+    /usr/sbin/retro-bootlog
+    sleep 10
+else
+    sleep 1
+fi

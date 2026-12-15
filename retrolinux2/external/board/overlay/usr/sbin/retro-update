@@ -26,7 +26,7 @@ echo "Oczekiwanie na iPhone'a. Odblokuj telefon i otwórz Retro Linux."
 elapsed=0
 while ! curl -fsS --noproxy '*' --connect-timeout 2 -m 3 -o /dev/null "$HEALTH_URL" >/dev/null 2>&1; do
     [ "$elapsed" -lt "$WAIT_SECONDS" ] || fail "Nie wykryto serwera aktualizacji. Sprawdź kabel i aplikację."
-    if [ $((elapsed % 10)) -eq 0 ]; then echo "Nadal czekam na iPhone'a... (\${elapsed}s)"; fi
+    if [ $((elapsed % 10)) -eq 0 ]; then echo "Nadal czekam na iPhone'a... (${elapsed}s)"; fi
     sleep "$WAIT_INTERVAL"
     elapsed=$((elapsed + WAIT_INTERVAL))
 done

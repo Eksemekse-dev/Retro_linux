@@ -1,0 +1,119 @@
+#!/bin/sh
+# Prepare userdata and the Windows-readable RETROSHARE volume.
+disk=/dev/mmcblk0
+ROM_FOLDERS="nes gb gbc gba psx psp appimage"
+data=${disk}p4
+share=${disk}p5
+
+progress() {
+    label="$1"
+    percent="$2"
+    filled=$((percent / 10))
+    bar=""
+    i=0
+    while [ "$i" -lt 10 ]; do
+        if [ "$i" -lt "$filled" ]; then bar="${bar}#"; else bar="${bar}-"; fi
+        i=$((i + 1))
+    done
+    printf '\r[%-10s] %3s%%  %s\n' "$bar" "$percent" "$label" >/dev/console 2>/dev/null
+}
+
+grow_share() {
+    [ -b "$share" ] || return 0
+    total=$(cat /sys/class/block/mmcblk0/size 2>/dev/null || echo 0)
+    start=$(cat /sys/class/block/mmcblk0p5/start 2>/dev/null || echo 0)
+    size=$(cat /sys/class/block/mmcblk0p5/size 2>/dev/null || echo 0)
+    end=$((start + size))
+    [ "$total" -gt 0 ] && [ $((total - end)) -gt 131072 ] || return 0
+    mount -o remount,rw /boot 2>/dev/null || return 0
+    # Never loop: give up after three starts that did not enlarge it.
+    tries=$(cat /boot/retro-share-tries 2>/dev/null || echo 0)
+    if [ "$tries" -lt 3 ]; then
+        echo $((tries + 1)) > /boot/retro-share-tries
+        sync
+        if retro-growshare "$disk" > /boot/retro-share-grow.log 2>&1; then
+            sync
+            progress "Expanding RETROSHARE; rebooting" 15
+            reboot -f
+        fi
+    fi
+    mount -o remount,ro /boot 2>/dev/null || true
+}
+
+# A larger partition is not enough: the filesystem on it has to grow as well.
+grow_share_fs() {
+    [ -b "$share" ] || return 0
+    mount -o remount,rw /boot 2>/dev/null || return 0
+    progress "Using the whole card for games (do not power off)" 35
+    retro-share-fs "$share" /boot/share-backup > /boot/retro-share-fs.log 2>&1
+    sync
+    mount -o remount,ro /boot 2>/dev/null || true
+}
+
+case "$1" in
+start)
+    progress "Checking SD card partitions" 10
+    grow_share
+    grow_share_fs
+
+    progress "Mounting Linux data" 25
+    if [ -b "$data" ]; then
+        e2fsck -p "$data"
+        resize2fs "$data" 2>/dev/null || { e2fsck -fp "$data"; resize2fs "$data"; }
+        mount -t ext4 -o noatime "$data" /userdata || echo "userdata mount failed"
+    fi
+    cd /userdata || exit 1
+    mkdir -p bios config logs ports saves states home apps
+    for system in $ROM_FOLDERS; do mkdir -p "roms/$system"; done
+
+    progress "Mounting RETROSHARE" 45
+    mkdir -p /share
+    if [ -b "$share" ]; then
+        mount -t vfat -o rw,noatime,utf8,umask=0022 "$share" /share 2>/dev/null || true
+    fi
+    if mountpoint -q /share; then
+        mkdir -p /share/roms /share/logs /share/bios /share/config /share/ports
+        # Keep existing application paths while storing shared files on FAT32.
+        if [ -d /userdata/roms ] && [ ! -L /userdata/roms ]; then
+            cp -rn /userdata/roms/. /share/roms/ 2>/dev/null || true
+            rm -rf /userdata/roms
+        fi
+        ln -sfn /share/roms /userdata/roms
+        for system in $ROM_FOLDERS; do mkdir -p "/share/roms/$system"; done
+        if [ -d /userdata/logs ] && [ ! -L /userdata/logs ]; then
+            cp -rn /userdata/logs/. /share/logs/ 2>/dev/null || true
+            rm -rf /userdata/logs
+        fi
+        ln -sfn /share/logs /userdata/logs
+        ln -sfn /share/bios /userdata/bios
+        ln -sfn /share/config /userdata/config
+        ln -sfn /share/ports /userdata/ports
+        echo "RETROSHARE mounted at /share" > /share/logs/storage.log
+    fi
+    [ -e config/volume ] || echo 70 > config/volume
+    chmod 0666 config/volume 2>/dev/null || true
+
+    progress "Importing files from RETROBOOT" 65
+    [ -d /boot/import ] && cp -rn /boot/import/. /userdata/ 2>/dev/null || true
+    retro-refresh-ports /userdata/ports >/dev/null 2>&1 || true
+    chown -R retro:retro /userdata/home /userdata/ports 2>/dev/null || true
+
+    progress "Checking optional second SD card" 80
+    if [ -b /dev/mmcblk1 ]; then
+        card=/dev/mmcblk1p1
+        [ -b "$card" ] || card=/dev/mmcblk1
+        options=ro,noatime,nosuid,nodev,umask=022
+        mount -t vfat -o "$options,utf8" "$card" /media/sd2 2>/dev/null ||
+            mount -t exfat -o "$options" "$card" /media/sd2 2>/dev/null ||
+            mount -t ext4 -o ro,noatime,nosuid,nodev "$card" /media/sd2 2>/dev/null || true
+    fi
+    progress "Storage ready; starting Retro Linux" 100
+    ;;
+stop)
+    sync
+    umount /media/sd2 2>/dev/null || true
+    umount /share 2>/dev/null || true
+    umount /userdata 2>/dev/null || true
+    ;;
+esac
+exit 0

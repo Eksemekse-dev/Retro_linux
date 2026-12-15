@@ -4,7 +4,7 @@ name: Build iOS firmware sender
 
 on:
   push:
-    branches: [feature/x11-appimage-launcher]
+    branches: [feature/x11-appimage-launcher, feature/x11-iphone-files-adb-browser]
     paths:
       - "ios/FirmwareSender/**"
       - "retrolinux2/image/make-update.py"
@@ -34,7 +34,9 @@ jobs:
           set -euo pipefail
           swiftc -swift-version 5 -o "$RUNNER_TEMP/proxy-test" \
             ios/FirmwareSender/Sources/ProxyServer.swift \
-            ios/FirmwareSender/Sources/UpdateServer.swift ios/FirmwareSender/Tests/main.swift
+            ios/FirmwareSender/Sources/UpdateServer.swift \
+            ios/FirmwareSender/Sources/FileBridgeServer.swift \
+            ios/FirmwareSender/Tests/main.swift
           "$RUNNER_TEMP/proxy-test" &
           server=$!
           trap 'kill $server' EXIT
@@ -46,6 +48,7 @@ jobs:
           # The update server must hand out the very bytes it was given.
           curl -sS -m 20 -f -o "$RUNNER_TEMP/received" http://127.0.0.1:17081/update
           cmp "$RUNNER_TEMP/received" /tmp/proxy-test.update
+          python3 -c "import socket, json; s = socket.create_connection(('127.0.0.1', 17082), 5); s.sendall(b'{\"type\":\"hello\",\"device\":\"CI\"}\n'); s.sendall(b'{\"id\":\"1\",\"ok\":true,\"entries\":[]}\n'); s.close()"
 
       - name: Install XcodeGen
         run: brew install xcodegen
