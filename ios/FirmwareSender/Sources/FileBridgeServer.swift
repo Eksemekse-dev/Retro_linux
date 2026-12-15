@@ -65,7 +65,7 @@ enum FileBridgePath {
 
 /// Reverse-tunnel TCP bridge on 127.0.0.1:17082.
 /// The RG35XX Plus connects via `iproxy 1082:17082` and executes JSON + binary file operations on `/userdata`.
-final class FileBridgeServer: ObservableObject {
+final class FileBridgeServer: ObservableObject, @unchecked Sendable {
     static let port: UInt16 = 17082
 
     @Published private(set) var isConnected = false
@@ -169,17 +169,20 @@ final class FileBridgeServer: ObservableObject {
         while true {
             if let expected = pendingBinaryBytes, let header = pendingHeader {
                 guard receiveBuffer.count >= expected else { return }
-                let payload = receiveBuffer.prefix(expected)
-                receiveBuffer.removeFirst(expected)
+                let start = receiveBuffer.startIndex
+                let end = receiveBuffer.index(start, offsetBy: expected)
+                let payload = Data(receiveBuffer[start..<end])
+                receiveBuffer.removeSubrange(start..<end)
                 pendingBinaryBytes = nil
                 pendingHeader = nil
-                completePending(.success((header, Data(payload))))
+                completePending(.success((header, payload)))
                 continue
             }
 
             guard let newlineIndex = receiveBuffer.firstIndex(of: 0x0A) else { return }
-            let lineData = receiveBuffer.prefix(newlineIndex)
-            receiveBuffer.removeFirst(newlineIndex + 1)
+            let start = receiveBuffer.startIndex
+            let lineData = Data(receiveBuffer[start..<newlineIndex])
+            receiveBuffer.removeSubrange(start...newlineIndex)
             if lineData.isEmpty { continue }
 
             guard let json = try? JSONSerialization.jsonObject(with: Data(lineData)) as? [String: Any] else {
