@@ -47,6 +47,8 @@ BR2_PACKAGE_GPTFDISK_SGDISK=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
 # AppImages
+# PrismLauncher AppImage's AppRun wrapper may use /bin/bash.
+BR2_PACKAGE_BASH=y
 BR2_PACKAGE_LIBFUSE=y
 BR2_PACKAGE_ZLIB=y
 # Internet from iPhone app proxy
