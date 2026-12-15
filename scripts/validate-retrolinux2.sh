@@ -79,6 +79,7 @@ PYTHONPATH="$PROJECT" python3 -m unittest discover -s "$PROJECT/tests" -p 'test_
 make -C "$PROJECT/retrorun" >/dev/null || fail "retrorun does not compile"
 ui_shots="$(mktemp -d)"
 python3 "$PROJECT/tests/xsession_test.py" || fail "X session test failed"
+python3 "$PROJECT/tests/xsession_restart_test.py" || fail "X session restart test failed"
 python3 "$PROJECT/tests/ui_test.py" "$ui_shots" || fail "Launcher UI test failed"
 python3 "$PROJECT/tests/mapper_test.py" || fail "Button mapper test failed"
 python3 "$PROJECT/tests/appimage_test.py" || fail "AppImage test failed"

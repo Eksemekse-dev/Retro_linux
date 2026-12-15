@@ -39,7 +39,10 @@ def available() -> bool:
 class XTest:
     """The few Xlib calls needed to press keys and move the pointer."""
 
-    def __init__(self, display: str) -> None:
+    def __init__(self, display: str, alive=lambda: True) -> None:
+        # Xlib exits the whole program on a broken connection, so nothing
+        # may talk to a server that is gone.
+        self.alive = alive
         x = self.x = ctypes.CDLL("libX11.so.6")
         t = self.t = ctypes.CDLL("libXtst.so.6")
         pointer, ulong, integer = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int
@@ -62,6 +65,8 @@ class XTest:
             raise OSError(f"cannot open X display {display}")
 
     def key(self, keysym: int, pressed: bool) -> None:
+        if not self.alive():
+            return
         code = self.x.XKeysymToKeycode(self.display, keysym)
         if code:
             self.t.XTestFakeKeyEvent(self.display, code, int(pressed), 0)
@@ -80,18 +85,26 @@ class XTest:
             self.key(KEYSYMS["shift"], False)
 
     def button(self, number: int, pressed: bool) -> None:
+        if not self.alive():
+            return
         self.t.XTestFakeButtonEvent(self.display, number, int(pressed), 0)
         self.x.XFlush(self.display)
 
     def move(self, dx: int, dy: int) -> None:
+        if not self.alive():
+            return
         self.t.XTestFakeRelativeMotionEvent(self.display, dx, dy, 0)
         self.x.XFlush(self.display)
 
     def move_to(self, x: int, y: int) -> None:
+        if not self.alive():
+            return
         self.t.XTestFakeMotionEvent(self.display, 0, x, y, 0)
         self.x.XFlush(self.display)
 
     def pointer(self) -> tuple:
+        if not self.alive():
+            return 0, 0
         windows = ctypes.c_ulong(), ctypes.c_ulong()
         values = [ctypes.c_int() for _ in range(4)]
         mask = ctypes.c_uint()
@@ -100,7 +113,8 @@ class XTest:
         return values[0].value, values[1].value
 
     def close(self) -> None:
-        self.x.XCloseDisplay(self.display)
+        if self.alive():
+            self.x.XCloseDisplay(self.display)
 
 
 class XServer:
@@ -123,6 +137,7 @@ class XServer:
             os.chmod("/tmp/.X11-unix", 0o1777)
         except OSError:
             pass  # already there, made by someone else
+        self._clear_old_server()
         identity = launcher._identity()
         if identity:
             os.chown(self.directory, identity["user"], identity["group"])
@@ -136,7 +151,7 @@ class XServer:
                 raise OSError("Serwer X11 nie wystartował (zobacz xvfb.log).")
             if screen_file.is_file() and screen_file.stat().st_size > WIDTH * HEIGHT * 4:
                 try:
-                    self.test = XTest(DISPLAY)
+                    self.test = XTest(DISPLAY, lambda: self.process is not None and self.process.poll() is None)
                     break
                 except OSError:
                     if time.monotonic() > deadline:
@@ -154,6 +169,24 @@ class XServer:
         self.stride = words[12]
         self.last = self._pixels()
         self.test.move_to(WIDTH // 2, HEIGHT // 2)
+
+    @staticmethod
+    def _clear_old_server() -> None:
+        """A server left over from an earlier run holds the display number."""
+        number = DISPLAY.lstrip(":")
+        lock = Path(f"/tmp/.X{number}-lock")
+        try:
+            pid = int(lock.read_text().strip())
+            if "Xvfb" in Path(f"/proc/{pid}/cmdline").read_text():
+                os.kill(pid, 9)
+                time.sleep(0.2)
+        except (OSError, ValueError):
+            pass
+        for stale in (lock, Path(f"/tmp/.X11-unix/X{number}")):
+            try:
+                stale.unlink()
+            except OSError:
+                pass
 
     def _pixels(self) -> bytes:
         if self.stride == WIDTH * 4:

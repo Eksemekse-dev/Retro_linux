@@ -98,8 +98,17 @@ class App:
 
     def message(self, title: str, lines: list, wait: bool = True) -> None:
         self.header(title)
-        for n, line in enumerate(lines[:12]):
-            self.screen.text(20, 72 + n * 30, line, FG, BG, max_width=600)
+        # Long lines (error messages, paths) are wrapped, not cut off.
+        rows = []
+        for line in lines:
+            while line:
+                cut = len(line)
+                while cut > 1 and self.screen.font.width(line[:cut], "normal") > 600:
+                    cut -= 1
+                rows.append(line[:cut])
+                line = line[cut:]
+        for n, line in enumerate(rows[-14:] if len(rows) > 14 and not wait else rows[:14]):
+            self.screen.text(20, 66 + n * 26, line, FG, BG, max_width=600)
         self.footer("A / B" if wait else "")
         self.screen.present()
         while wait and not self.quit:
@@ -266,7 +275,9 @@ class App:
             try:
                 server = xsession.XServer()
             except OSError as error:
-                print(f"xvfb: {error}", flush=True)
+                # Xorg cannot work on this console, so do not fall back to it.
+                self.message(title, [str(error)] + self.tail(paths.LOGS / "xvfb.log"))
+                return
         if server:
             device_ = xsession.XDevice(server.test, mapping)
         else:
@@ -334,7 +345,7 @@ class App:
             if server:
                 server.close()
         self.input.drain()
-        self.message(title, [self.t("done", code=process.returncode)] + self.tail(log))
+        self.message(title, [self.t("done", code=process.returncode)] + self.tail(log, 12))
 
     def run_appimage(self, app: library.Entry) -> None:
         problem = library.appimage_problem(app.path)
