@@ -42,7 +42,8 @@ def _environment(extra_env: dict | None = None) -> dict:
         "TERM": "linux",
     }
     for name in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "SDL_VIDEODRIVER",
-                 "LD_LIBRARY_PATH", "MALI_PLATFORM"):
+                 "LD_LIBRARY_PATH", "MALI_PLATFORM", "RETRO_USERDATA", "RETRO_SD2",
+                 "RETRO_APPIMAGE_CACHE", "RETRO_APPIMAGE_TMPDIR", "TMPDIR"):
         if os.environ.get(name):
             environment[name] = os.environ[name]
     if device.iphone_proxy_status() == "connected":
