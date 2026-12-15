@@ -17,7 +17,7 @@ RETROARCH = os.environ.get("RETRO_RETROARCH", "/usr/bin/retroarch")
 XVFB = os.environ.get("RETRO_XVFB", "/usr/bin/Xvfb")
 FRAMEBUFFER = os.environ.get("RETRO_FB", "/dev/fb0")
 INPUT_DIR = _path("RETRO_INPUT_DIR", "/dev/input")
-APPIMAGE_CACHE = _path("RETRO_APPIMAGE_CACHE", "/userdata/cache/appimages")
+APPIMAGE_CACHE = _path("RETRO_APPIMAGE_CACHE", str(SD2 / ".retrolinux/appimages"))
 
 ROMS = USERDATA / "roms"
 BIOS = USERDATA / "bios"
