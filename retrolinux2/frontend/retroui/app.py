@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, device, launcher, library, mapper, netcheck, paths
+from . import __version__, device, launcher, library, mapper, netcheck, paths, xsession
 from .inputs import Input
 from .screen import HEIGHT, WIDTH, Screen
 from .strings import TEXT
@@ -255,12 +255,25 @@ class App:
         run_as_root: bool = False,
     ) -> None:
         self.message(title, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
-        try:
-            device_ = mapper.VirtualDevice(mapper.load(mapping_path, default_mapping))
-            mapper.open_nodes()
-        except OSError as error:
-            device_ = None
-            print(f"uinput: {error}", flush=True)
+        mapping = mapper.load(mapping_path, default_mapping)
+        # Xvfb needs no drivers or console access. The launcher draws its picture
+        # on the screen and sends the buttons to it; x11-launch.sh sees the
+        # socket and does not start Xorg.
+        server = None
+        if xsession.available():
+            try:
+                server = xsession.XServer()
+            except OSError as error:
+                print(f"xvfb: {error}", flush=True)
+        if server:
+            device_ = xsession.XDevice(server.test, mapping)
+        else:
+            try:
+                device_ = mapper.VirtualDevice(mapping)
+                mapper.open_nodes()
+            except OSError as error:
+                device_ = None
+                print(f"uinput: {error}", flush=True)
         try:
             if run_as_root:
                 log.parent.mkdir(parents=True, exist_ok=True)
@@ -280,22 +293,35 @@ class App:
         except (OSError, KeyError, subprocess.SubprocessError) as error:
             if device_:
                 device_.close()
+            if server:
+                server.close()
             self.message(title, [str(error)])
             return
         self.input.drain()
         if device_:
             self.input.listener = device_.button
+        shown = None
         try:
             while process.poll() is None:
-                self.input.poll(0.016 if device_ and device_.moving else 0.2)
+                self.input.poll(0.016 if device_ and device_.moving else 0.03 if server else 0.2)
                 if device_:
                     device_.tick()
+                if server:
+                    where = server.test.pointer()
+                    frame = server.frame(force=where != shown)
+                    if frame:
+                        self.screen.pixels[:] = frame
+                        self.screen.pointer(*where)
+                        self.screen.present()
+                        shown = where
                 if "menu" in self.input.held and "start" in self.input.held:
                     launcher.stop(process)
         finally:
             self.input.listener = None
             if device_:
                 device_.close()
+            if server:
+                server.close()
         self.input.drain()
         self.message(title, [self.t("done", code=process.returncode)] + self.tail(log))
 
