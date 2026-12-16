@@ -55,6 +55,24 @@ class AppRunnerTests(unittest.TestCase):
             self.assertEqual(command, [str(link)])  # not the resolved name
             self.assertEqual((cwd, env["APPDIR"]), (Path(folder), folder))
 
+    def test_apps_are_routed_through_the_iphone_socks_proxy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "demo.sh"
+            script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            script.chmod(0o755)
+            lib = Path(directory) / "libproxychains4.so"
+            lib.write_bytes(b"")
+            env = {"DISPLAY": ":0", "ALL_PROXY": "socks5h://127.0.0.1:1080",
+                   "RETRO_PROXYCHAINS_LIB": str(lib), "TMPDIR": directory}
+            _, _, result = prepare_launch(script, env)
+            self.assertEqual(result["LD_PRELOAD"], str(lib))
+            conf = Path(result["PROXYCHAINS_CONF_FILE"]).read_text()
+            self.assertIn("proxy_dns", conf)
+            self.assertIn("socks5 127.0.0.1 1080", conf)
+            # No proxy (or no library): the app is left alone.
+            _, _, plain = prepare_launch(script, {"DISPLAY": ":0", "TMPDIR": directory})
+            self.assertNotIn("LD_PRELOAD", plain)
+
     def test_missing_display_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "demo.sh"

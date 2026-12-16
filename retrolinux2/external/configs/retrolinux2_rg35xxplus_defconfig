@@ -72,6 +72,7 @@ BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT=y
 
 # AppImages (some AppRun scripts require /bin/bash, Qt6/XCB libs, libxkbcommon, and dbus)
 BR2_PACKAGE_BASH=y
+BR2_PACKAGE_PROXYCHAINS_NG=y
 BR2_PACKAGE_DBUS=y
 BR2_PACKAGE_LIBFUSE=y
 BR2_PACKAGE_LIBXKBCOMMON=y

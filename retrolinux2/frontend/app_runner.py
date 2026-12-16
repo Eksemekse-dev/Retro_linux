@@ -58,6 +58,40 @@ def _prepare_appimage_tmpdir(env: dict[str, str]) -> str | None:
         return current or None
 
 
+PROXYCHAINS_LIB = "/usr/lib/libproxychains4.so"
+
+
+def route_through_proxy(env: dict[str, str]) -> None:
+    """Send every TCP connection and name lookup of the app through SOCKS5.
+
+    The console has no network interface when the internet comes from the
+    iPhone app, so programs that ignore proxy variables (Qt, Java, curl-less
+    tools) cannot even resolve a host name. proxychains-ng hooks the libc
+    calls instead, so no program has to cooperate.
+    """
+    socks = env.get("ALL_PROXY") or env.get("all_proxy") or ""
+    if not socks.startswith("socks5") or "LD_PRELOAD" in env:
+        return
+    lib = env.get("RETRO_PROXYCHAINS_LIB", PROXYCHAINS_LIB)
+    if not os.path.exists(lib):
+        return
+    address = socks.split("://", 1)[1].rstrip("/")
+    host, _, port = address.rpartition(":")
+    config = Path(env.get("TMPDIR", "/tmp")) / "retro-proxychains.conf"
+    try:
+        config.write_text(
+            "strict_chain\nproxy_dns\nremote_dns_subnet 224\n"
+            "tcp_read_time_out 20000\ntcp_connect_time_out 10000\n"
+            "localnet 127.0.0.0/255.0.0.0\n[ProxyList]\n"
+            f"socks5 {host or '127.0.0.1'} {port or '1080'}\n",
+            encoding="utf-8")
+    except OSError:
+        return
+    env["LD_PRELOAD"] = lib
+    env["PROXYCHAINS_CONF_FILE"] = str(config)
+    env["PROXYCHAINS_QUIET_MODE"] = "1"
+
+
 def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], Path, dict[str, str]]:
     """Validate a selected file and return argv, working directory and environment."""
     path = path.expanduser()
@@ -74,6 +108,7 @@ def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], 
         env.setdefault("QT_QPA_PLATFORM", "xcb")
         env.setdefault("SDL_VIDEODRIVER", "x11")
         env["APPDIR"] = str(app.parent)
+        route_through_proxy(env)
         return [str(app)], app.parent, env
     try:
         app = path.resolve(strict=True)
@@ -111,6 +146,7 @@ def prepare_launch(path: Path, environment: dict[str, str]) -> tuple[list[str], 
     else:
         raise LaunchError("Supported formats are .AppImage and .sh.")
 
+    route_through_proxy(env)
     return command, app.parent, env
 
 
