@@ -379,7 +379,8 @@ class App:
         else:
             cmd = [str(folder / "AppRun")]
             as_root = False
-        extra_env: dict[str, str] = {"APPDIR": str(folder), "APPIMAGE": str(app_path)}
+        extra_env: dict[str, str] = {"APPDIR": str(folder), "APPIMAGE": str(app_path),
+                                     **storage.environment()}
         try:
             self._run_x11_process(
                 app.name, cmd, app.path, paths.LOGS / "appimage.log",

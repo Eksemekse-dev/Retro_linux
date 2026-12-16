@@ -42,6 +42,8 @@ class Tests(unittest.TestCase):
         storage = appextract.Storage(self.app, self.root / "image", self.root / "internal")
         folder = storage.open()
         self.assertEqual((storage.kind, folder), ("dir", self.root / "Prism Launcher.AppDir"))
+        self.assertEqual(storage.environment()["XDG_DATA_HOME"], str(self.root / ".Prism Launcher.home/.local/share"))
+        self.assertTrue(storage.home.is_dir())
         self.assertFalse(appextract.ready(folder, self.app))
         appextract.extract(self.app, self.app, folder)
         self.assertTrue(appextract.ready(folder, self.app))
@@ -124,6 +126,32 @@ class Tests(unittest.TestCase):
             appextract.supports_symlinks = saved
 
 
+@unittest.skipUnless(shutil.which("mkfs.ext4") and shutil.which("resize2fs") and shutil.which("e2fsck"), "needs e2fsprogs")
+class GrowTest(unittest.TestCase):
+    def test_an_old_small_image_is_enlarged_in_place(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            app = root / "x.AppImage"
+            app.write_text("#!/bin/sh\n")
+            storage = appextract.Storage.__new__(appextract.Storage)
+            storage.image, storage.app = root / "img", app
+            with open(storage.image, "wb") as handle:
+                handle.truncate(16 << 20)
+            subprocess.run(["mkfs.ext4", "-F", "-q", str(storage.image)], check=True)
+            original = appextract.shutil.disk_usage, appextract.WANTED
+            appextract.shutil.disk_usage = lambda _: type("U", (), {"free": 500 << 20})()
+            appextract.WANTED = 64 << 20
+            try:
+                storage._grow()
+            finally:
+                appextract.shutil.disk_usage, appextract.WANTED = original
+            self.assertEqual(storage.image.stat().st_size, 64 << 20)
+            out = subprocess.run(["dumpe2fs", "-h", str(storage.image)], capture_output=True, text=True).stdout
+            blocks = int(next(l for l in out.splitlines() if l.startswith("Block count")).split()[-1])
+            size = int(next(l for l in out.splitlines() if l.startswith("Block size")).split()[-1])
+            self.assertGreater(blocks * size, 60 << 20)  # the file system grew too
+
+
 @unittest.skipUnless(os.geteuid() == 0 and shutil.which("mkfs.vfat") and shutil.which("mkfs.ext4")
                      and os.path.exists("/dev/loop-control"), "needs root, loop devices and mkfs")
 class FatCardTest(unittest.TestCase):
@@ -162,6 +190,7 @@ class FatCardTest(unittest.TestCase):
                 storage.close()
                 size = os.path.getsize(storage.image)
                 self.assertTrue(GIB_LOW <= size <= appextract.MAX_IMAGE, size)
+                self.assertEqual(storage.environment()["HOME"], str(storage.home))
             finally:
                 subprocess.run(["umount", "-l", str(mounts / "Prism Launcher")], capture_output=True)
                 subprocess.run(["umount", "-l", str(fat)], capture_output=True)
