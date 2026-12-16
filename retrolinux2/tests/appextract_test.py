@@ -92,9 +92,11 @@ class Tests(unittest.TestCase):
             self.app.parent.chmod(0o555)
             try:
                 if os.geteuid() != 0:  # root ignores the missing write permission
-                    storage = appextract.Storage(self.app, self.root / "x" / "image", self.root / "internal")
+                    # The image folder must not sit inside the read-only folder.
+                    spare = Path(tempfile.mkdtemp()) / "image"
+                    storage = appextract.Storage(self.app, spare, self.root / "internal")
                     self.assertEqual(storage.kind, "image")
-                    self.assertTrue((self.root / "x" / "image").is_dir())
+                    self.assertTrue(spare.is_dir())
             finally:
                 self.app.parent.chmod(0o755)
             blocked = self.root / "blocked"
