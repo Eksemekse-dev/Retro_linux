@@ -5,8 +5,7 @@ they are fast and need no free space. A small marker file records which
 AppImage the folder came from, so a replaced AppImage is unpacked again.
 
 AppImages contain symbolic links, which FAT and exFAT cannot store (that is
-what the roms folder on the share uses). Then the folder goes to the
-internal storage instead.
+what the roms folder on the share uses); see Storage for what happens then.
 """
 from __future__ import annotations
 
@@ -54,12 +53,94 @@ def supports_symlinks(directory: Path) -> bool:
     return True
 
 
-def choose_folder(app: Path, fallback_root: Path) -> tuple:
-    """(folder, moved): next to the AppImage, or on internal storage."""
-    beside = app.parent / folder_name(app)
-    if supports_symlinks(app.parent):
-        return beside, False
-    return fallback_root / folder_name(app), True
+GIB = 1 << 30
+MAX_IMAGE = 3 * GIB + GIB // 2  # FAT32 cannot hold a file of 4 GiB or more
+MOUNT_ROOT = Path(os.environ.get("RETRO_APPIMAGE_MOUNTS", "/run/retro-appimage"))
+
+
+def run_tool(args: list, timeout: int = 600) -> None:
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [f"kod {result.returncode}"]
+        raise ExtractError(f"{Path(args[0]).name}: {detail[0]}")
+
+
+def mounted(directory: Path) -> bool:
+    try:
+        return any(line.split()[1] == str(directory) for line in Path("/proc/mounts").read_text().splitlines())
+    except (OSError, IndexError):
+        return False
+
+
+class Storage:
+    """Where one AppImage is unpacked, and how to get there and back.
+
+    1. A folder next to the AppImage, when its drive can hold symbolic links.
+    2. Otherwise (FAT, exFAT) one image file on that drive with an ext4 file
+       system inside. It is mounted while the program runs, so the whole card
+       can be used and links and permissions work.
+    3. Without a writable place for the image file: the internal storage.
+    """
+
+    def __init__(self, app: Path, image_root: Path, internal_root: Path) -> None:
+        self.app, self.mount = app, None
+        name = folder_name(app)
+        if supports_symlinks(app.parent):
+            self.kind, self.folder = "dir", app.parent / name
+        else:
+            where = app.parent if os.access(app.parent, os.W_OK) else image_root
+            if where.is_dir() or _make(where):
+                self.kind = "image"
+                self.image = where / f".{name}.img"
+                self.mount = MOUNT_ROOT / app.stem
+                self.folder = self.mount / "app"
+            else:
+                self.kind, self.folder = "internal", internal_root / name
+
+    def open(self) -> Path:
+        """Make the folder usable (mount the image, creating it first)."""
+        if self.kind == "image" and not mounted(self.mount):
+            if not self.image.exists():
+                self._create_image()
+            self.mount.mkdir(parents=True, exist_ok=True)
+            run_tool(["mount", "-o", "loop,noatime", str(self.image), str(self.mount)])
+        self.folder.parent.mkdir(parents=True, exist_ok=True)
+        return self.folder
+
+    def _create_image(self) -> None:
+        free = shutil.disk_usage(self.image.parent).free
+        size = min(max(GIB, self.app.stat().st_size * 5), MAX_IMAGE, free - 64 * (1 << 20))
+        if size < self.app.stat().st_size * 3:
+            raise ExtractError(
+                f"Za mało miejsca na karcie: wolne {free >> 20} MB, potrzeba około "
+                f"{self.app.stat().st_size * 3 >> 20} MB.")
+        part = self.image.with_name(self.image.name + ".part")
+        try:
+            with open(part, "wb") as handle:
+                handle.truncate(size // 4096 * 4096)
+            run_tool(["mkfs.ext4", "-F", "-q", "-m", "0", "-L", "appdir", str(part)])
+            os.rename(part, self.image)
+        except OSError as error:
+            raise ExtractError(f"Nie można utworzyć obrazu na karcie: {error}") from error
+        finally:
+            if part.exists():
+                part.unlink()
+
+    def close(self) -> None:
+        if self.kind == "image" and mounted(self.mount):
+            os.sync()
+            try:
+                run_tool(["umount", str(self.mount)])
+            except ExtractError:
+                run_tool(["umount", "-l", str(self.mount)])
+
+
+def _make(directory: Path) -> bool:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+    return os.access(directory, os.W_OK)
 
 
 def extract(runnable: Path, app: Path, folder: Path, on_done=None) -> None:

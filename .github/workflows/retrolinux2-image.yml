@@ -168,6 +168,14 @@ jobs:
           sudo RETRO_TOOLS="$HOME/tools-target" sh retrolinux2/tests/share-fs-test.sh 2>&1 | tee "$HOME/test.log"
           test -x "$target/usr/bin/fusermount"
 
+      - name: Test unpacking an AppImage on a FAT card
+        run: |
+          sudo apt-get install -y -qq dosfstools e2fsprogs >/dev/null
+          sudo modprobe loop 2>/dev/null || true
+          sudo python3 retrolinux2/tests/appextract_test.py -v 2>&1 | tail -20
+          # The test is skipped without loop devices; that must not pass silently.
+          sudo python3 retrolinux2/tests/appextract_test.py 2>&1 | grep -q 'skipped' && { echo "FAT test was skipped"; exit 1; } || true
+
       - name: Make the update file
         run: |
           set -o pipefail

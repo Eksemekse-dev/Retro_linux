@@ -353,19 +353,23 @@ class App:
             self.message(app.name, [problem])
             return
         app_path = Path(app.path)
-        folder, moved = appextract.choose_folder(app_path, paths.USERDATA / "appimages")
-        if not appextract.ready(folder, app_path):
-            note = ["Pierwsze uruchomienie: rozpakowuję (jednorazowo).", "To może potrwać kilka minut."]
-            if moved:
-                note.append("Karta nie obsługuje dowiązań, więc folder idzie do pamięci konsoli.")
-            self.message(app.name, note, wait=False)
-            try:
+        storage = appextract.Storage(app_path, paths.SHARE / ".retrolinux" / "appimages",
+                                     paths.USERDATA / "appimages")
+        try:
+            folder = storage.open()
+            if not appextract.ready(folder, app_path):
+                note = ["Pierwsze uruchomienie: rozpakowuję (jednorazowo).",
+                        "To może potrwać kilka minut."]
+                if storage.kind == "image":
+                    note.append("Karta to FAT, więc tworzę na niej obraz ext4.")
+                self.message(app.name, note, wait=False)
                 appextract.extract(launcher.stage_appimage(app.path), app_path, folder)
-            except (OSError, appextract.ExtractError) as error:
                 self.input.drain()
-                self.message(app.name, [str(error)])
-                return
+        except (OSError, appextract.ExtractError) as error:
+            storage.close()
             self.input.drain()
+            self.message(app.name, [str(error)])
+            return
         x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")
         run_app = os.environ.get("RETRO_RUN_APP", "/usr/bin/retro-run-app")
         if Path(x11_launch).is_file() and Path(run_app).is_file():
@@ -376,10 +380,13 @@ class App:
             cmd = [str(folder / "AppRun")]
             as_root = False
         extra_env: dict[str, str] = {"APPDIR": str(folder), "APPIMAGE": str(app_path)}
-        self._run_x11_process(
-            app.name, cmd, app.path, paths.LOGS / "appimage.log",
-            run_as_root=as_root, extra_env=extra_env,
-        )
+        try:
+            self._run_x11_process(
+                app.name, cmd, app.path, paths.LOGS / "appimage.log",
+                run_as_root=as_root, extra_env=extra_env,
+            )
+        finally:
+            storage.close()
 
     def run_browser(self) -> None:
         x11_launch = os.environ.get("RETRO_X11_LAUNCH", "/usr/bin/retro-x11-launch")

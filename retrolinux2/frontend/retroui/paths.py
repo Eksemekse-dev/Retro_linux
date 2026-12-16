@@ -8,6 +8,7 @@ def _path(name: str, default: str) -> Path:
 
 
 USERDATA = _path("RETRO_USERDATA", "/userdata")
+SHARE = _path("RETRO_SHARE", "/share")
 SD2 = _path("RETRO_SD2", "/media/sd2")
 BOOT = _path("RETRO_BOOT", "/boot")
 CORES = _path("RETRO_CORES", "/usr/lib/libretro")
