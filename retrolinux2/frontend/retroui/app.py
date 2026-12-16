@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, device, launcher, library, mapper, appextract, netcheck, paths, xsession
+from . import __version__, device, keyboard, launcher, library, mapper, appextract, netcheck, paths, xsession
 from .inputs import Input
 from .screen import HEIGHT, WIDTH, Screen
 from .strings import TEXT
@@ -265,7 +265,7 @@ class App:
         run_as_root: bool = False,
         extra_env: dict[str, str] | None = None,
     ) -> None:
-        self.message(title, [self.t("loading"), "Menu + Start zamyka aplikację."], wait=False)
+        self.message(title, [self.t("loading"), "Menu + Y klawiatura, Menu + Start zamyka aplikację."], wait=False)
         mapping = mapper.load(mapping_path, default_mapping)
         # Xvfb needs no drivers or console access. The launcher draws its picture
         # on the screen and sends the buttons to it; x11-launch.sh sees the
@@ -320,8 +320,25 @@ class App:
             self.message(title, [str(error)])
             return
         self.input.drain()
+        board = keyboard.Keyboard()
+        redraw = [False]
+
+        def route(name: str, pressed: bool) -> None:
+            # Menu + Y shows or hides the on-screen keyboard (Xvfb session only).
+            if server and name == "y" and pressed and "menu" in self.input.held:
+                if not board.visible and device_:
+                    device_.close()  # release whatever the program sees as held
+                board.visible = not board.visible
+                redraw[0] = True
+            elif board.visible:
+                if pressed:
+                    board.press(name, server.test.type)
+                    redraw[0] = True
+            elif device_:
+                device_.button(name, pressed)
+
         if device_:
-            self.input.listener = device_.button
+            self.input.listener = route
         shown = None
         try:
             while process.poll() is None:
@@ -330,12 +347,15 @@ class App:
                     device_.tick()
                 if server:
                     where = server.test.pointer()
-                    frame = server.frame(force=where != shown)
+                    frame = server.frame(force=where != shown or redraw[0])
                     if frame:
                         self.screen.pixels[:] = frame
                         self.screen.pointer(*where)
+                        if board.visible:
+                            board.draw(self.screen)
                         self.screen.present()
                         shown = where
+                        redraw[0] = False
                 if "menu" in self.input.held and "start" in self.input.held:
                     launcher.stop(process)
         finally:
@@ -422,7 +442,7 @@ class App:
             browser_entry = library.Entry("Przeglądarka WWW", paths.CONFIG / "browser")
             return [
                 Item(self.t("browser"), self.run_browser, "›",
-                     detail="D-Pad: kursor · A: klik · L1/R1: przewijanie · MENU+START: wyjście"),
+                     detail="D-Pad: kursor · A: klik · L1/R1: przewijanie · MENU+Y: klawiatura · MENU+START: wyjście"),
                 Item(self.t("browser_keys"),
                      lambda: self.mapping_menu(browser_entry, mapper.BROWSER_DEFAULTS), "›",
                      detail="Dostosuj sterowanie kursorem i klawiszami w przeglądarce"),
